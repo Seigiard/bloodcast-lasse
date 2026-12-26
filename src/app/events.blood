@@ -71,11 +71,16 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         if s.page == .Ask && (s.asking || !s.answer.is_empty()) { navigate(mut s, .Ask) }
         s.query = std.text.from_utf8_lossy(text[0..index])
         s.notice = ""
+        if s.page == .Home || s.page == .Calculator { read_moment(mut s) }
+        if s.page == .Emoji { relate_emoji(mut s) }
         if s.page == .Store { query_market(mut s, false) }
         if s.page == .Files { s.restore_file = ""; schedule_search(mut s) }
         else { refresh(mut s) }
+        s.read_due = if unread(s) { std.sys.Clock.now() + 350000000 } else { 0 }
     }
-    if kind == 2 || kind == 3 {
+    if kind == 7 && s.page == .Home && s.filter == 0 && std.os.target() is .MacOs { ask_now(mut s); s.changed = true; return }
+    if (kind == 2 || kind == 3) && s.page == .Emoji && s.columns > 0 { emoji_step(mut s, kind == 2) }
+    else if kind == 2 || kind == 3 {
         let count = if s.columns > 0 { s.columns } else { 1u64 }
         for _ in 0..count { step(mut s, kind == 2) }
     }
@@ -105,7 +110,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
             let label = labels[i]
             let pin = kind == 27 && (label.starts_with("Pin ") || label.starts_with("Unpin "))
             let favorite = kind == 28 && label.ends_with("Favorites")
-            let copy = kind == 29 && label.starts_with("Copy")
+            let copy = kind == 29 && (if s.rows[s.selected].card.left.is_empty() { label.starts_with("Copy") } else { label == "Put Answer in Search Bar" })
             let delete = kind == 30 && (label == "Delete Entry" || label == "Delete Note…" || label == "Delete Snippet…" || label == "Delete Quicklink…")
             if pin || favorite || copy || delete { launch(mut s, i); break }
         }

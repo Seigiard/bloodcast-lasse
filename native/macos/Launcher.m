@@ -151,10 +151,12 @@ static void underlapFooter(NSScrollView *scroll) {
     return [_rows[row] isKindOfClass:NSArray.class];
 }
 - (CGFloat)tableView:(NSTableView *)table heightOfRow:(NSInteger)row {
-    return [_rows[row] isKindOfClass:NSString.class] ? 27 : (_layout == 1 ? 54 : 40);
+    if ([_rows[row] isKindOfClass:NSString.class]) return 27;
+    return _cards[_rows[row][0]] ? cardHeight + cardGap : _layout == 1 ? 54 : 40;
 }
 - (NSTableRowView *)tableView:(NSTableView *)table rowViewForRow:(NSInteger)row {
     Highlight *view = [[Highlight alloc] initWithFrame:NSZeroRect];
+    view.card = [_rows[row] isKindOfClass:NSArray.class] && _cards[_rows[row][0]];
     if ([self tableView:table shouldSelectRow:row]) [view enableHover];
     return view;
 }
@@ -167,6 +169,7 @@ static void underlapFooter(NSScrollView *scroll) {
         return view;
     }
     NSArray *r = row;
+    if (_cards[r[0]]) return answerCard(_cards[r[0]], column.width);
     NSImageView *pic = [NSImageView imageViewWithImage:icon(r[4], [r[5] unsignedIntValue])];
     pic.imageScaling = NSImageScaleProportionallyUpOrDown;
     pic.frame = NSMakeRect(17, _layout == 1 ? 15 : 8, 24, 24);
@@ -307,6 +310,7 @@ static void underlapFooter(NSScrollView *scroll) {
     [_back setAccessibilityLabel:@"Back"];
     _filter = button(@"", NSMakeRect(552, 433, 136, 24), 33);
     _filter.controlSize = NSControlSizeSmall;
+    _cards = [NSMutableDictionary new];
     _platform = button(@"", NSMakeRect(panelWidth - 68, 436, 54, 28), 0);
     _platform.action = @selector(platformMenu:);
     _platform.hidden = YES;
@@ -362,10 +366,19 @@ static void underlapFooter(NSScrollView *scroll) {
     _tiles.autohidesScrollers = YES;
     _tiles.documentView = [[NSView alloc] initWithFrame:_tiles.bounds];
     [_body addSubview:_tiles];
+    _emojiScroll = [[NSScrollView alloc] initWithFrame:_scroll.frame];
+    underlapFooter(_emojiScroll);
+    _emojiScroll.drawsBackground = NO;
+    _emojiScroll.hasVerticalScroller = NO;
+    _emoji = [[EmojiGrid alloc] initWithFrame:_emojiScroll.bounds];
+    _emojiScroll.documentView = _emoji;
+    _emojiScroll.hidden = YES;
+    [_body addSubview:_emojiScroll];
     _detail = [NSTextView scrollableTextView];
     _detail.frame = _scroll.frame;
     underlapFooter(_detail);
     _detail.drawsBackground = NO;
+    _detail.autohidesScrollers = YES;
     _text = (NSTextView *)_detail.documentView;
     _text.editable = NO;
     _text.drawsBackground = NO;

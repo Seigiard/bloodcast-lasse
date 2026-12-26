@@ -14,10 +14,11 @@ Package {
                 "native/macos/Dialogs.m",
                 "native/macos/WindowManagement.m",
                 "native/macos/Clipboard.m",
-                "native/macos/Updates.m"
+                "native/macos/Updates.m",
+                "native/macos/EmojiGrid.m"
             ]
             c_flags: ["-fobjc-arc", "-std=c23"]
-            frameworks: ["AppKit", "Carbon", "QuartzCore", "CoreGraphics", "ApplicationServices", "ImageIO"]
+            frameworks: ["AppKit", "Carbon", "QuartzCore", "CoreGraphics", "ApplicationServices", "ImageIO", "NaturalLanguage"]
         }
         linux: Link {
             c_sources: ["native/linux/gtk.c"]

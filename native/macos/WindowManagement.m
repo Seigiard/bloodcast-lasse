@@ -1,4 +1,5 @@
 #import "Launcher.h"
+#include <dlfcn.h>
 
 static id attribute(AXUIElementRef element, CFStringRef name) {
     CFTypeRef value = NULL;
@@ -179,5 +180,44 @@ uint32_t bc_window(uint32_t action) {
             [saved setObject:[NSValue valueWithRect:old] forKey:owner];
         }
         return 1;
+    }
+}
+
+uint32_t bc_lock(void) {
+    static void (*lock)(void);
+    if (!lock) {
+        void *login = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY);
+        if (login) lock = (void (*)(void))dlsym(login, "SACLockScreenImmediate");
+    }
+    if (!lock) return 0;
+    lock();
+    return 1;
+}
+
+uint32_t bc_zone_short(const uint8_t *name, size_t len, int64_t time, uint8_t *data, size_t cap) {
+    @autoreleasepool {
+        NSTimeZone *zone = len ? [NSTimeZone timeZoneWithName:str(name, len)] : NSTimeZone.localTimeZone;
+        NSDate *date = [NSDate dateWithTimeIntervalSince1970:time];
+        NSTimeZoneNameStyle style = [zone isDaylightSavingTimeForDate:date] ? NSTimeZoneNameStyleShortDaylightSaving : NSTimeZoneNameStyleShortStandard;
+        NSString *best = nil;
+        for (NSString *locale in @[@"en_US", @"en_150", @"en_AU", @"en_IN", @"en_ZA"]) {
+            NSString *shown = [zone localizedName:style locale:[NSLocale localeWithLocaleIdentifier:locale]];
+            if (!best) best = shown;
+            if ([best isEqual:@"GMT+0"]) break;
+            if (shown.length && !([shown hasPrefix:@"GMT"] && shown.length > 3)) { best = shown; break; }
+        }
+        if ([best isEqual:@"GMT+0"]) best = @"GMT";
+        NSData *text = [best dataUsingEncoding:NSUTF8StringEncoding];
+        if (!text.length || text.length > cap) return 0;
+        memcpy(data, text.bytes, text.length);
+        return (uint32_t)text.length;
+    }
+}
+
+uint32_t bc_zone(const uint8_t *name, size_t len, int64_t time) {
+    @autoreleasepool {
+        NSTimeZone *zone = [NSTimeZone timeZoneWithName:str(name, len)];
+        if (!zone) return 0;
+        return (uint32_t)([zone secondsFromGMTForDate:[NSDate dateWithTimeIntervalSince1970:time]] + 100000);
     }
 }

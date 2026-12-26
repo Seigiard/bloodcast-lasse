@@ -10,3 +10,7 @@ While a search is pending and has no usable results, show noninteractive skeleto
 
 <!-- 2026-12-26, BLOA-1: Text-only loading state → placeholders matching the final result layout. -->
 <!-- 2026-12-26, BLOA-1: 28 pt vibrancy strips with a divider, clipping the last row → floating glass capsules like Raycast and Tinycast. -->
+
+Match the current glass version of Raycast, and Tinycast where Raycast has no public reference, screen by screen. An answer is a card, never a plain row: 107 pt tall, 16 pt from the panel edges, 10 pt corners. The question sits on the left and the answer on the right in 26 pt medium, each with a 13 pt note at 55% below, and a thin arrow between them. Its heading is “Calculator”. Everything else to try goes under “Use “…” with…” and is marked “Fallback”. The home header shows a quiet “Ask AI” with a Tab keycap instead of a filter.
+
+<!-- 2026-12-26, BLOA-1: Calculator answers as list rows → Raycast’s two-sided answer card. -->

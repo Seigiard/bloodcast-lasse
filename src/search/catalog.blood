@@ -2,7 +2,7 @@ namespace bloodcast
 
 @derive(Copy, Eq)
 priv enum Kind {
-    App, File, Folder, Web, Copy, Extension, Result, Command, Note, Clip, Product, Snippet, Quicklink, Target
+    App, File, Folder, Web, Copy, Extension, Result, Command, Note, Clip, Product, Snippet, Quicklink, Target, Emoji, Fallback
 }
 
 @derive(std.Json)
@@ -29,6 +29,7 @@ priv struct Row {
     target_index: u32 = 0
     avatar: str = ""
     remote: bool = false
+    card: Card = Card {}
 }
 
 @derive(std.Json)
@@ -42,6 +43,8 @@ priv struct Settings {
     pinned_notes: Vec<str> = []
     bindings: Vec<Binding> = []
     encrypted: bool = false
+    emoji: Vec<EmojiUse> = []
+    skin_tone: u64 = 0
 }
 
 priv fn builtins() -> Vec<Row> {
@@ -65,6 +68,7 @@ priv fn builtins() -> Vec<Row> {
         Row { id: "daily", title: "Create Daily Note", icon: "note", keywords: "journal today" },
         Row { id: "toggle-notes", title: "Bloodcast Notes", icon: "notebook", keywords: "raycast notes latest" },
         Row { id: "extensions", title: "Manage Extensions", icon: "layers", keywords: "raycast install plugins" },
+        Row { id: "emoji", title: "Search Emoji & Symbols", icon: "emoji-smile", keywords: "emoticon smiley picker character" },
         Row { id: "calculator", title: "Calculator", icon: "calculator", keywords: "math calculate" },
         Row { id: "settings", title: "Bloodcast Settings", icon: "settings", keywords: "preferences" },
         Row { id: "refresh", title: "Refresh Applications and Extensions", icon: "rotate-cw", keywords: "reload index" },

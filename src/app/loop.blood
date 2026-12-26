@@ -11,11 +11,17 @@ priv fn event_loop(mut s: State)
     let child: Option<std.sys.PipeChild> = .None
     let search: Option<std.sys.PipeChild> = .None
     let result_buffer = std.bytes.Bytes.new()
+    let system: Option<std.sys.PipeChild> = .None
+    let system_due: u64 = 0
+    let system_buffer = std.bytes.Bytes.new()
+    let reader: Option<std.sys.PipeChild> = .None
+    let reader_buffer = std.bytes.Bytes.new()
+    let reader_query = ""
     let revision: u64 = 0
     let idle: u64 = 0
     if s.settings.onboarded { show_panel(mut s) } else { welcome(mut s) }
     while !s.quit {
-        let busy = s.page == .Plugin || s.listing || s.store_busy || s.market_busy || s.asking || s.rates_busy || s.ocr_busy || !s.vault_pending.is_empty()
+        let busy = s.page == .Plugin || s.listing || s.store_busy || s.market_busy || s.asking || s.rates_busy || s.ocr_busy || s.system_busy || s.read_due != 0 || !reader_query.is_empty() || !s.vault_pending.is_empty()
         let wait_ms: u32 = if busy || s.file_active || s.file_due != 0 { 16 } else { 250 }
         let text = std.buf.slice_u8_mut(mut input, 0, 1048576)
         let event = Native.poll(wait_ms, mut text)
@@ -79,6 +85,65 @@ priv fn event_loop(mut s: State)
                 }
             }
         }
+        match move reader {
+            .None => {
+                if s.read_due != 0 && clock >= s.read_due {
+                    s.read_due = 0
+                    match start_reader(s) {
+                        .Some(c) => { reader = .Some(move c); reader_query = s.query.clone(); reader_buffer = std.bytes.Bytes.new() }
+                        .None => { reader = .None; s.reader_off = true }
+                    }
+                } else { reader = .None }
+            }
+            .Some(c) => {
+                let more = c.read_within(mut reader_buffer, 0) catch { std.sys.IoError { kind, .. } => if kind is .TimedOut { 1u64 } else { 0u64 } }
+                if s.query != reader_query || s.page != .Home || reader_buffer.len() > 4096 {
+                    std.sys.PipeChild.abort(move c)
+                    reader = .None
+                    reader_query = ""
+                } else if more > 0 { reader = .Some(move c) }
+                else {
+                    reader = .None
+                    let output = try std.sys.PipeChild.close(move c)
+                    if output is .Ok(o) { if o.status is .Code(2) { s.reader_off = true } }
+                    finish_reader(mut s, reader_query, std.text.from_utf8_lossy(reader_buffer.view_of()))
+                    reader_query = ""
+                }
+            }
+        }
+        match move system {
+            .None => {
+                if s.system_command.is_empty() { system = .None }
+                else {
+                    system_due = clock + 120000000000
+                    match start_system(mut s) {
+                        .Some(c) => system = .Some(move c)
+                        .None => { system = .None; finish_system(mut s, false, "") }
+                    }
+                }
+            }
+            .Some(c) => {
+                let more = c.read_within(mut system_buffer, 0) catch { std.sys.IoError { kind, .. } => if kind is .TimedOut { 1u64 } else { 0u64 } }
+                if more > 0 && clock < system_due { system = .Some(move c) }
+                else if more > 0 {
+                    std.sys.PipeChild.abort(move c)
+                    system = .None
+                    finish_system(mut s, false, "")
+                } else {
+                    system = .None
+                    let output = try std.sys.PipeChild.close(move c)
+                    match output {
+                        .Ok(o) => finish_system(mut s, o.status is .Code(0), o.stderr)
+                        .Err(_) => finish_system(mut s, false, "")
+                    }
+                }
+            }
+        }
+        if s.visible && s.page == .Home && s.selected == 0 && !s.rows.is_empty() && s.rows[0].icon == "clock" && std.sys.Clock.wall().ns / 60000000000 != s.moment.now / 60 {
+            read_moment(mut s)
+            refresh(mut s)
+            s.changed = true
+        }
         let was_auth = s.auth
         if busy || s.page == .Store || s.page == .Product || !s.outbox.is_empty() { idle = clock + 20000000000 }
         match move child {
@@ -131,6 +196,14 @@ priv fn event_loop(mut s: State)
     match move search {
         .None => {}
         .Some(worker) => std.sys.PipeChild.abort(move worker)
+    }
+    match move reader {
+        .None => {}
+        .Some(c) => std.sys.PipeChild.abort(move c)
+    }
+    match move system {
+        .None => {}
+        .Some(c) => std.sys.PipeChild.abort(move c)
     }
     match move child {
         .None => {}

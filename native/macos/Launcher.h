@@ -5,11 +5,17 @@
 #import <ImageIO/ImageIO.h>
 
 static const CGFloat panelWidth = 750, panelHeight = 475, panelRadius = 26;
+static const CGFloat cardHeight = 107, cardInset = 16, cardGap = 6;
 static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMargin = 8;
 
 @interface HoverButton : NSButton
 @property(nonatomic) BOOL hovering;
 @property CGFloat restingShade;
+@end
+
+@interface EmojiGrid : NSView
+- (void)load:(NSData *)data;
+- (void)select:(NSInteger)index;
 @end
 
 @interface FooterPill : NSView
@@ -28,6 +34,7 @@ static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMa
 - (void)enableHover;
 @property CALayer *hover;
 @property(nonatomic) BOOL hovering;
+@property BOOL card;
 @end
 
 @interface Results : NSTableView
@@ -55,9 +62,12 @@ static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMa
 @property NSImageView *mark;
 @property FooterPill *contextPill, *actionPill;
 @property NSMutableDictionary<NSNumber *, NSString *> *avatars;
+@property NSMutableDictionary<NSNumber *, NSArray<NSString *> *> *cards;
 @property Results *table;
 @property NSScrollView *scroll, *detail;
 @property NSView *skeleton;
+@property NSScrollView *emojiScroll;
+@property EmojiGrid *emoji;
 @property NSTextView *text;
 @property NSMutableArray *rows, *nextRows;
 @property NSMutableArray<NSNumber *> *positions;
@@ -98,6 +108,7 @@ NSAttributedString *attachment(NSImage *image, CGFloat offset);
 NSMutableAttributedString *caption(NSString *name, BOOL muted);
 NSImage *icon(NSString *path, uint32_t rgb);
 NSImage *avatar(NSString *path);
+NSView *answerCard(NSArray<NSString *> *card, CGFloat width);
 void showSkeleton(BOOL loading);
 void showUpdateBadge(void);
 BOOL startUpdater(void);

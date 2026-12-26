@@ -14,7 +14,15 @@ NSImage *glyph(NSString *name, CGFloat size) {
 
 NSAttributedString *attachment(NSImage *image, CGFloat offset) {
     NSTextAttachment *item = [NSTextAttachment new];
-    item.image = image;
+    item.image = !image.template ? image : [NSImage imageWithSize:image.size flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        CGContextRef context = NSGraphicsContext.currentContext.CGContext;
+        CGContextBeginTransparencyLayer(context, NULL);
+        [image drawInRect:rect];
+        [NSColor.labelColor set];
+        NSRectFillUsingOperation(rect, NSCompositingOperationSourceIn);
+        CGContextEndTransparencyLayer(context);
+        return YES;
+    }];
     item.bounds = NSMakeRect(0, offset, image.size.width, image.size.height);
     return [NSAttributedString attributedStringWithAttachment:item];
 }
@@ -26,15 +34,8 @@ NSMutableAttributedString *caption(NSString *name, BOOL muted) {
     }];
 }
 
-static NSAttributedString *footerTitle(NSString *title, NSColor *color, NSArray<NSString *> *keys) {
-    NSDictionary *style = @{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium], NSForegroundColorAttributeName:color};
-    NSString *shown = title;
-    for (NSUInteger end = title.length; end > 1 && [shown sizeWithAttributes:style].width > 260;) {
-        end = [title rangeOfComposedCharacterSequenceAtIndex:end - 1].location;
-        shown = [[title substringToIndex:end] stringByAppendingString:@"…"];
-    }
-    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:shown attributes:style];
-    NSImage *caps = [NSImage imageWithSize:NSMakeSize(8 + keys.count * 20 - 2, 18) flipped:NO drawingHandler:^BOOL(__unused NSRect rect) {
+static NSImage *keycaps(NSArray<NSString *> *keys) {
+    return [NSImage imageWithSize:NSMakeSize(8 + keys.count * 20 - 2, 18) flipped:NO drawingHandler:^BOOL(__unused NSRect rect) {
         for (NSUInteger i = 0; i < keys.count; i++) {
             NSRect cap = NSMakeRect(8 + i * 20, 0, 18, 18);
             [[NSColor.labelColor colorWithAlphaComponent:0.2] setStroke];
@@ -46,7 +47,17 @@ static NSAttributedString *footerTitle(NSString *title, NSColor *color, NSArray<
         }
         return YES;
     }];
-    [text appendAttributedString:attachment(caps, -4.5)];
+}
+
+static NSAttributedString *footerTitle(NSString *title, NSColor *color, NSArray<NSString *> *keys) {
+    NSDictionary *style = @{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium], NSForegroundColorAttributeName:color};
+    NSString *shown = title;
+    for (NSUInteger end = title.length; end > 1 && [shown sizeWithAttributes:style].width > 260;) {
+        end = [title rangeOfComposedCharacterSequenceAtIndex:end - 1].location;
+        shown = [[title substringToIndex:end] stringByAppendingString:@"…"];
+    }
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:shown attributes:style];
+    [text appendAttributedString:attachment(keycaps(keys), -4.5)];
     return text;
 }
 
@@ -69,7 +80,9 @@ static void layoutFooter(NSString *status, NSString *action) {
     app.mark.hidden = app.status.hidden = home;
     app.status.stringValue = status;
     app.contextPill.toolTip = home ? nil : status;
-    app.mark.image = app.layout == 1 ? icon([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"icons/store.png"], 0xed4556) : NSApp.applicationIconImage;
+    NSString *resources = NSBundle.mainBundle.resourcePath;
+    app.mark.image = app.layout == 1 ? icon([resources stringByAppendingPathComponent:@"icons/store.png"], 0xed4556) :
+        app.layout == 4 ? icon([resources stringByAppendingPathComponent:@"icons/emoji-smile.png"], 0xf0a92e) : NSApp.applicationIconImage;
     CGFloat text = MIN(ceil(app.status.fittingSize.width), panelWidth - actionWidth - 3 * pillMargin - 48);
     app.contextPill.frame = NSMakeRect(pillMargin, pillMargin, home ? pillHeight : text + 46, pillHeight);
     app.status.frame = NSMakeRect(34, 10, text, 16);
@@ -162,6 +175,7 @@ void bc_begin(uint32_t light, uint32_t glass, uint32_t depth, const uint8_t *q, 
         app.filter.identifier = str(f, flen);
         [app.filter setAccessibilityLabel:app.filter.identifier];
         [app.avatars removeAllObjects];
+        [app.cards removeAllObjects];
         app.nextRows = [NSMutableArray new];
         [app.positions removeAllObjects];
     }
@@ -192,8 +206,20 @@ void bc_layout(uint32_t mode, const uint8_t *t, size_t tl, const uint8_t *p, siz
             [platform appendAttributedString:attachment(glyph(@"chevron-down", 12), -2)];
             app.platform.attributedTitle = platform;
         }
-        [category appendAttributedString:caption([app.filter.identifier stringByAppendingString:@"  "], NO)];
-        [category appendAttributedString:attachment(glyph(@"chevron-down", 13), -2)];
+        if (mode == 4) {
+            [category appendAttributedString:attachment(glyph(@"grid-3x3", 15), -3)];
+            [category appendAttributedString:caption(@"  ", NO)];
+        }
+        BOOL ask = [app.filter.identifier isEqual:@"Ask AI"];
+        if (@available(macOS 26, *)) app.filter.bordered = app.glass && !ask;
+        app.filter.tag = ask ? 7 : 33;
+        if (ask) {
+            [category appendAttributedString:[[NSAttributedString alloc] initWithString:@"Ask AI" attributes:@{NSFontAttributeName:[NSFont systemFontOfSize:13], NSForegroundColorAttributeName:ink(0.5)}]];
+            [category appendAttributedString:attachment(keycaps(@[@"⇥"]), -4.5)];
+        } else {
+            [category appendAttributedString:caption([app.filter.identifier stringByAppendingString:@"  "], NO)];
+            [category appendAttributedString:attachment(glyph(@"chevron-down", 13), -2)];
+        }
         app.filter.attributedTitle = category;
         CGFloat right = mode == 1 ? panelWidth - 76 : panelWidth - 14;
         CGFloat filterWidth = ceil(category.size.width) + 24;
@@ -203,7 +229,7 @@ void bc_layout(uint32_t mode, const uint8_t *t, size_t tl, const uint8_t *p, siz
         app.preview.hidden = mode != 2;
         CGFloat width = mode == 2 ? 317 : panelWidth;
         app.scroll.frame = NSMakeRect(0, 0, width, listHeight);
-        for (NSView *view in @[app.scroll, app.tiles, app.detail]) dissolve(view, footerInset + 8);
+        for (NSView *view in @[app.scroll, app.tiles, app.emojiScroll, app.detail]) dissolve(view, footerInset + 8);
         app.table.tableColumns.firstObject.width = width;
         app.table.doubleAction = mode == 2 ? @selector(choose:) : NULL;
         app.heading.stringValue = str(t,tl);
@@ -265,6 +291,56 @@ void bc_accessory(uint32_t index, const uint8_t *avatar, size_t len) {
     @autoreleasepool {
         if (len) app.avatars[@(index)] = str(avatar, len);
     }
+}
+
+void bc_card(uint32_t index, const uint8_t *left, size_t ll, const uint8_t *note, size_t nl, const uint8_t *right, size_t rl, const uint8_t *detail, size_t dl) {
+    @autoreleasepool { app.cards[@(index)] = @[str(left, ll), str(note, nl), str(right, rl), str(detail, dl)]; }
+}
+
+static NSTextField *answerText(NSString *value, NSRect frame) {
+    CGFloat size = 26;
+    while (size > 17 && [value sizeWithAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:size weight:NSFontWeightMedium]}].width > NSWidth(frame) - 6) size -= 1;
+    NSFont *font = [NSFont systemFontOfSize:size weight:NSFontWeightMedium];
+    NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
+    style.alignment = NSTextAlignmentCenter;
+    BOOL wraps = [value sizeWithAttributes:@{NSFontAttributeName:font}].width > NSWidth(frame) - 6;
+    style.lineBreakMode = wraps ? NSLineBreakByWordWrapping : NSLineBreakByTruncatingTail;
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:value attributes:@{NSFontAttributeName:font, NSForegroundColorAttributeName:NSColor.labelColor, NSParagraphStyleAttributeName:style}];
+    NSSet *joiners = [NSSet setWithArray:@[@"in", @"to", @"of", @"off", @"on", @"and", @"as", @"at", @"by", @"for", @"from", @"until", @"since", @"between", @"with", @"is", @"are", @"i", @"til", @"af", @"+", @"-", @"*", @"/", @"×", @"÷", @"="]];
+    NSUInteger at = 0;
+    for (NSString *word in [value componentsSeparatedByString:@" "]) {
+        if (at && [joiners containsObject:word.lowercaseString]) [text addAttribute:NSForegroundColorAttributeName value:ink(0.5) range:NSMakeRange(at, word.length)];
+        at += word.length + 1;
+    }
+    CGFloat height = ceil((font.ascender - font.descender + font.leading) * (wraps ? 2 : 1)) + 3;
+    NSTextField *field = label(@"", NSMakeRect(NSMinX(frame), NSMidY(frame) - height / 2, NSWidth(frame), height), size, NSFontWeightMedium, NSColor.labelColor);
+    if (wraps) {
+        field.maximumNumberOfLines = 2;
+        field.cell.truncatesLastVisibleLine = YES;
+    }
+    field.attributedStringValue = text;
+    return field;
+}
+
+NSView *answerCard(NSArray<NSString *> *card, CGFloat width) {
+    NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, width, cardHeight + cardGap)];
+    CGFloat half = (width - cardInset * 2) / 2;
+    for (NSUInteger side = 0; side < 2; side++) {
+        CGFloat x = cardInset + side * half + 14;
+        [view addSubview:answerText(card[side * 2], NSMakeRect(x, cardGap + 48, half - 28, 32))];
+        NSTextField *note = label(card[side * 2 + 1], NSMakeRect(x, cardGap + 27, half - 28, 17), 13, NSFontWeightRegular, ink(0.55));
+        note.alignment = NSTextAlignmentCenter;
+        [view addSubview:note];
+    }
+    NSImage *arrow = [NSImage imageWithSystemSymbolName:@"arrow.right" accessibilityDescription:nil];
+    NSImageView *mark = [NSImageView imageViewWithImage:[arrow imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightRegular]]];
+    mark.contentTintColor = ink(0.5);
+    mark.frame = NSMakeRect(width / 2 - 10, cardGap + 41, 20, 20);
+    [view addSubview:mark];
+    view.accessibilityElement = YES;
+    view.accessibilityRole = NSAccessibilityStaticTextRole;
+    view.accessibilityLabel = [NSString stringWithFormat:@"%@, %@, equals %@, %@", card[0], card[1], card[2], card[3]];
+    return view;
 }
 
 void showSkeleton(BOOL loading) {
@@ -332,7 +408,8 @@ void bc_end(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, si
         layoutFooter(str(s, sl), str(a, al));
         [(NSTextView *)app.field.currentEditor setInsertionPointColor:NSColor.labelColor];
         app.detail.hidden = !dl;
-        app.scroll.hidden = loading || dl > 0 || app.layout == 3;
+        app.scroll.hidden = loading || dl > 0 || app.layout >= 3;
+        app.emojiScroll.hidden = dl > 0 || app.layout != 4;
         app.tiles.hidden = loading || app.layout != 3 || dl > 0;
         BOOL resolved = app.skeleton && !loading;
         showSkeleton(loading);
@@ -343,6 +420,7 @@ void bc_end(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, si
         app.nextRows = nil;
         [app.table reloadData];
         if (!app.tiles.hidden) layoutTiles(selected);
+        if (!app.emojiScroll.hidden) [app.emoji select:selected];
         if (selected < app.positions.count) {
             NSInteger r = app.positions[selected].integerValue;
             [app.table selectRowIndexes:[NSIndexSet indexSetWithIndex:r] byExtendingSelection:NO];
@@ -355,7 +433,7 @@ void bc_end(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, si
         if (loading) {
             if (app.direction) arrive(app.skeleton, app.direction * 14, 0, 0.17);
         } else if (app.direction || resolved) {
-            for (NSView *view in @[app.scroll, app.tiles, app.preview, app.detail])
+            for (NSView *view in @[app.scroll, app.tiles, app.emojiScroll, app.preview, app.detail])
                 if (!view.hidden) arrive(view, app.direction * 14, 0, app.direction ? 0.17 : 0.11);
         }
     }

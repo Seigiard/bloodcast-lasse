@@ -48,6 +48,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
     }
     if row.kind == .Note { note_action(mut s, row, label); return }
     if row.kind == .Clip { clip_action(mut s, row, label); return }
+    if row.kind == .Emoji { emoji_action(mut s, row, label); return }
     if row.kind == .Result {
         if row.actions.is_empty() { back(mut s); return }
         s.outbox.push("{\"op\":\"action\",\"index\":${s.selected},\"action\":$index}")
@@ -67,6 +68,31 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
         if label.starts_with("Delete ") { s.binding_cleanup = true }
         return
     }
+    if row.kind == .Fallback {
+        if row.id == "ask" { ask_now(mut s); return }
+        if row.id == "files" {
+            navigate(mut s, .Files)
+            s.dir = s.home.clone()
+            s.query = row.preview.clone()
+            s.reload_files = true
+            schedule_search(mut s)
+            return
+        }
+        if label == "Open in Browser" {
+            if open_path(row.id, false, false) { s.hide = true } else { s.notice = "Couldn’t open the browser" }
+            return
+        }
+    }
+    if label == "Put Answer in Search Bar" {
+        s.query = row.id.clone()
+        read_moment(mut s)
+        refresh(mut s)
+        return
+    }
+    if label == "Copy Question and Answer" {
+        if Native.copy("${row.card.left} = ${row.card.right}") == 1 { s.hide = s.hotkey } else { s.notice = "Couldn’t copy text" }
+        return
+    }
     if row.kind == .Copy || label == "Copy Path" || label == "Copy URL" || label == "Copy Name" {
         let text = if label == "Copy Name" { row.title.clone() } else if index != 0 && row.kind == .Copy { s.query.clone() } else { row.id.clone() }
         if Native.copy(text) == 1 { s.hide = s.hotkey; if !s.hotkey { s.notice = "Copied" } }
@@ -79,6 +105,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
     }
     record_launch(mut s, row)
     if row.window_action != 0 { move_window(mut s, row.window_action); return }
+    if row.id.starts_with("system:") { system_command(mut s, row); return }
     if row.kind == .Extension {
         if !s.bridge || s.listing { s.notice = "Extension host isn’t ready"; return }
         navigate(mut s, .Plugin)
@@ -130,6 +157,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
         "submit" => submit_field(mut s)
         "settings" => show_settings(mut s)
         "calculator" => navigate(mut s, .Calculator)
+        "emoji" => open_emoji(mut s)
         "extensions" => {
             navigate(mut s, .Extensions)
             if !s.bridge { s.notice = "Extension host unavailable" }

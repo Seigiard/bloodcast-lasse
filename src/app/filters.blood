@@ -4,6 +4,7 @@ priv fn filters(page: Page) -> Vec<str> {
     match page {
         .Clipboard => ["All Types", "Text", "Links", "Emails", "Colors", "Pinned", "Images", "Files"]
         .Store => ["All Categories", "Installed", "Available", "Developer Tools", "Design", "Productivity", "Other", "Applications", "Communication", "Data", "Finance", "Fun", "Media", "Security", "System", "Web", "AI Extensions", "Bundled"]
+        .Emoji => ["All Categories", "Smileys & People", "Animals & Nature", "Food & Drink", "Activity", "Travel & Places", "Objects", "Symbols", "Flags", "Arrows", "Currency", "Math", "Punctuation", "Keys"]
         .Home => ["All", "Applications", "Commands"]
         .Files => ["All Types", "Files", "Folders"]
         .Switcher => ["All Windows", "Applications", "Minimized"]

@@ -12,6 +12,7 @@ priv fn action_title(row: Row) -> str {
         .Copy => "Copy to Clipboard"
         .Extension => "Run Extension"
         .Result => row.actions.get_cloned(0) ?? "Back"
+        .Emoji | .Fallback => row.actions.get_cloned(0) ?? "Copy to Clipboard"
         .Clip => row.actions.get_cloned(0) ?? "Copy to Clipboard"
         .Note => "Open Note"
         .Product => row.actions.get_cloned(0) ?? "Show Details"
@@ -37,7 +38,7 @@ priv fn actions(s: State) -> Vec<str> {
     let row = s.rows[s.selected]
     if s.page == .Bindings { return ["Set Hotkey", "Set Alias"] }
     let labels: Vec<str> = if row.actions.is_empty() { [action_title(row)] } else { row.actions.clone() }
-    if s.page == .Ask || s.page == .Substitute || row.kind == .Result || row.kind == .Note || row.kind == .Clip || row.kind == .Product { return labels }
+    if s.page == .Ask || s.page == .Substitute || row.kind == .Result || row.kind == .Note || row.kind == .Clip || row.kind == .Product || row.kind == .Emoji || row.kind == .Fallback || !row.card.left.is_empty() { return labels }
     if can_pin(row) && s.page == .Home {
         labels.push(if s.settings.favorites.contains(row.id) { "Remove from Favorites" } else { "Add to Favorites" })
     }

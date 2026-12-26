@@ -128,8 +128,8 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
         }
         if (![self.firstResponder isKindOfClass:NSTextView.class] || ![(NSTextView *)self.firstResponder hasMarkedText]) {
             switch (event.keyCode) {
-                case kVK_LeftArrow: if (app.layout == 3) { emit(35); return; } break;
-                case kVK_RightArrow: if (app.layout == 3) { emit(36); return; } break;
+                case kVK_LeftArrow: if (app.layout >= 3) { emit(35); return; } break;
+                case kVK_RightArrow: if (app.layout >= 3) { emit(36); return; } break;
                 case kVK_DownArrow: emit(2); return;
                 case kVK_UpArrow: emit(3); return;
                 case kVK_Return: case kVK_ANSI_KeypadEnter: emit(4); return;
@@ -175,6 +175,15 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
 @end
 
 @implementation Highlight
+- (NSRect)plate {
+    if (!_card) return NSInsetRect(self.bounds, 8, 0);
+    return NSMakeRect(cardInset, 0, NSWidth(self.bounds) - cardInset * 2, cardHeight);
+}
+- (void)drawBackgroundInRect:(NSRect)dirty {
+    if (!_card) { [super drawBackgroundInRect:dirty]; return; }
+    [[NSColor.labelColor colorWithAlphaComponent:0.05] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:[self plate] xRadius:10 yRadius:10] fill];
+}
 - (void)enableHover {
     self.wantsLayer = YES;
     _hover = [CALayer layer];
@@ -183,7 +192,8 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
 }
 - (void)layout {
     [super layout];
-    _hover.frame = NSInsetRect(self.bounds, 8, 0);
+    _hover.frame = [self plate];
+    _hover.cornerRadius = _card ? 10 : 8;
 }
 - (void)setHovering:(BOOL)value {
     if (_hovering == value) return;
@@ -191,8 +201,9 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
     shade(self, _hover, value ? 0.06 : 0);
 }
 - (void)drawSelectionInRect:(NSRect)dirty {
-    [[NSColor.labelColor colorWithAlphaComponent:0.10] setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 8, 0) xRadius:8 yRadius:8] fill];
+    CGFloat radius = _card ? 10 : 8;
+    [[NSColor.labelColor colorWithAlphaComponent:_card ? 0.05 : 0.10] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:[self plate] xRadius:radius yRadius:radius] fill];
 }
 @end
 

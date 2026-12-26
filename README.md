@@ -20,9 +20,9 @@ On Linux and Windows you need to [build it yourself](docs/development.md) for no
 
 Press `⌥ Space` and type. It's `Alt Space` on Linux and Windows.
 
-Try an app name, `128 * 1.25`, `100 USD in DKK` or `store`. `⌘K` shows what you can do with the selected result, and `Esc` takes you back.
+Try an app name, `what is $12 to dkk`, `time in tokyo`, `emoji` or `store`. `⌘K` shows what you can do with the selected result, and `Esc` takes you back.
 
-The [guide](docs/guide.md) covers the rest: files, windows, snippets, notes, clipboard history and AI.
+The [guide](docs/guide.md) covers the rest: files, windows, emoji, system commands, snippets, notes, clipboard history and AI.
 
 ## Extensions
 

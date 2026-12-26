@@ -23,10 +23,13 @@ priv fn loading_results(s: State) -> bool {
 }
 
 priv fn render(s: State) needs { Native } {
-    let filter = filter_label(s)
+    let filter = if s.page == .Home && s.filter == 0 && std.os.target() is .MacOs { "Ask AI" } else { filter_label(s) }
     Native.begin(flag(s.settings.light), flag(s.settings.glass), navigation_depth(s), s.query, placeholder(s), filter)
     if s.page == .Plugin && s.columns > 0 {
         Native.layout(3, "", "", "${s.columns}")
+    } else if s.page == .Emoji && s.columns > 0 {
+        Native.layout(4, "", "", "")
+        Native.grid(emoji_grid(s.rows))
     } else if s.page == .Store {
         Native.layout(1, "", "", "${s.market_platform}")
     } else if (s.page == .Clipboard || s.page == .Notes || s.page == .Product) && s.selected < s.rows.len() {
@@ -39,7 +42,8 @@ priv fn render(s: State) needs { Native } {
         if row.kind == .Clip && row.subtitle == "Images" { preview_media(s, row.id) }
     } else { Native.layout(0, "", "", "") }
     let last = ""
-    for i in 0..s.rows.len() {
+    let shown = if s.page != .Emoji { s.rows.len() } else if s.columns > 0 { 0u64 } else if s.rows.len() > 200 { 200u64 } else { s.rows.len() }
+    for i in 0..shown {
         let row = s.rows[i]
         let label = if !row.group.is_empty() { row.group.clone() } else if s.page == .Home { "Results" } else { page_name(s) }
         let group = if label != last && s.columns == 0 { label.clone() } else { "" }
@@ -55,12 +59,14 @@ priv fn render(s: State) needs { Native } {
         } else { rgb = tile_color(icon) }
         if rgb != 0 { icon = std.path.join(s.assets, "icons/$icon.png") }
         let right = if (s.page == .Bindings || s.page == .Home) && !row.info.is_empty() { row.info.clone() } else { meta(row) }
-        Native.row(i.to_u32(), group, row.title, row.subtitle, right, icon, rgb)
+        let title = if row.kind == .Emoji { "${row.id}  ${row.title}" } else { row.title.clone() }
+        Native.row(i.to_u32(), group, title, row.subtitle, right, icon, rgb)
+        if !row.card.left.is_empty() { Native.card(i.to_u32(), row.card.left, row.card.left_note, row.card.right, row.card.right_note) }
         if s.page == .Store { Native.accessory(i.to_u32(), row.avatar) }
     }
     let action = if s.selected < s.rows.len() { action_title(s.rows[s.selected]) } else { "" }
     let loading = loading_results(s)
-    let status = if s.page == .Store && s.market_busy { "Searching Raycast…" } else if !s.notice.is_empty() { s.notice.clone() } else if loading { "Loading…" } else { page_name(s) }
+    let status = if s.page == .Store && s.market_busy { "Searching Raycast…" } else if !s.notice.is_empty() { s.notice.clone() } else if loading { "Loading…" } else if s.page == .Emoji && s.selected < s.rows.len() { "${page_name(s)} – ${s.rows[s.selected].title}" } else { page_name(s) }
     let detail = s.detail.clone()
     if !loading && detail.is_empty() && s.rows.is_empty() {
         detail = if !s.notice.is_empty() { s.notice.clone() } else if s.page == .Calculator { "Try 128 × 1.25" } else if s.page == .Clipboard && s.query.is_empty() { "No copied text yet" } else { "No results" }
@@ -85,6 +91,8 @@ priv fn tile_color(icon: str) -> u32 {
         "globe" => 0x3289df
         "rotate-cw" => 0x27a684
         "moon" => 0x7173cf
+        "clock" => 0xd88a34
+        "emoji-smile" => 0xf0a92e
         _ => 0x81858e
     }
 }
@@ -101,6 +109,7 @@ priv fn page_name(s: State) -> str {
         .Bindings => "Hotkeys and Aliases"
         .Ask => "Ask AI"
         .Notes => "Search Notes"
+        .Emoji => "Search Emoji & Symbols"
         .Store => "Store"
         .Product => "Extension"
         .Home => "Bloodcast"
@@ -121,6 +130,7 @@ priv fn placeholder(s: State) -> str {
         .Store => "Search Store for Extensions…"
         .Product => "Search Commands…"
         .Notes => "Search Notes…"
+        .Emoji => "Search Emoji & Symbols…"
         .Clipboard => "Search Clipboard History…"
         .Home => if s.filter == 1 { "Search Applications…" } else if s.filter == 2 { "Search Commands…" } else { "Search for apps and commands…" }
         .Calculator => "Enter a calculation…"
@@ -134,7 +144,8 @@ priv fn placeholder(s: State) -> str {
 
 priv fn meta(row: Row) -> str {
     match row.kind {
-        .Note | .Clip => ""
+        .Note | .Clip | .Emoji => ""
+        .Fallback => "Fallback"
         .Product => row.info.clone()
         .App => "Application"
         .Target => row.info.clone()
@@ -145,7 +156,7 @@ priv fn meta(row: Row) -> str {
         .Command => if row.subtitle.is_empty() { "Command" } else { "" }
         .Folder => "Folder"
         .File => "File"
-        .Copy => if row.icon == "calculator" { "Calculator" } else { "" }
+        .Copy => if row.icon == "calculator" { "Calculator" } else if row.icon == "clock" { "Clock" } else { "" }
         .Result => ""
     }
 }

@@ -1,7 +1,7 @@
 namespace bloodcast
 
 @derive(Copy, Eq)
-priv enum Page { Home, Files, Clipboard, Extensions, Calculator, Arguments, Plugin, Notes, Store, Product, Windows, Alias, Hotkey, Bindings, Ask, Snippets, Quicklinks, Substitute, Switcher }
+priv enum Page { Home, Files, Clipboard, Extensions, Calculator, Arguments, Plugin, Notes, Store, Product, Windows, Alias, Hotkey, Bindings, Ask, Snippets, Quicklinks, Substitute, Switcher, Emoji }
 
 @derive(Copy, Eq)
 priv enum Window { Panel, Preferences, Editor, Welcome, Shortcut }
@@ -76,6 +76,18 @@ priv struct State {
     shortcuts: Shortcuts = Shortcuts {}
     rates: Rates = Rates {}
     rates_busy: bool = false
+    emojis: Vec<Emoji> = []
+    terms: Vec<Term> = []
+    meanings: Vec<Meaning> = []
+    related: Vec<Related> = []
+    system_busy: bool = false
+    system_title: str = ""
+    system_command: Vec<str> = []
+    moment: Moment = Moment {}
+    places: Map<str, str> = Map.new()
+    reading: Reading = Reading {}
+    read_due: u64 = 0
+    reader_off: bool = false
     reload_rates: bool = false
     media: Vec<Media> = []
     media_serial: u64 = 0

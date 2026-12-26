@@ -20,12 +20,9 @@ priv fn refresh(mut s: State) {
         }
         .Ask => ask_rows(mut s)
         .Home => {
-            s.rows = rank(s.catalog, s.query, s.settings, true)
+            s.rows = home_rows(s)
             for row in mut s.rows {
                 if row.id == "vault" && row.kind == .Command { row.subtitle = if s.settings.encrypted { "On" } else { "Off" } }
-            }
-            if s.filter == 0 && convert(s.query, s.rates) is .Some(answer) {
-                s.rows.insert(0, answer) catch { std.NotFound {} => return }
             }
             if s.filter == 1 { s.rows.retain { r => r.kind == .App } }
             if s.filter == 2 { s.rows.retain { r => can_pin(r) && r.kind != .App } }
@@ -37,11 +34,7 @@ priv fn refresh(mut s: State) {
         }
         .Calculator => {
             s.rows.clear()
-            if convert(s.query, s.rates) is .Some(row) { s.rows.push(row); return }
-            let answer = calculate(s.query)
-            if !answer.is_empty() {
-                s.rows.push(Row { id: answer.clone(), title: answer, kind: .Copy, icon: "calculator", subtitle: s.query.clone() })
-            }
+            if answer(s.query, s.moment, s.rates) is .Some(row) { s.rows.push(row) }
         }
         .Clipboard => {
             s.rows = clipboard_rows(s)
@@ -50,6 +43,10 @@ priv fn refresh(mut s: State) {
             }
         }
         .Notes => s.rows = note_rows(s)
+        .Emoji => {
+            if std.os.target() is .MacOs { s.columns = 8 }
+            s.rows = emoji_rows(s)
+        }
         .Store | .Product => s.rows = store_rows(s)
         .Files => s.rows = file_rows(s)
         .Arguments => {

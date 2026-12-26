@@ -1798,6 +1798,34 @@ uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
 
 uint32_t bc_update(void) { return 0; }
 
+uint32_t bc_lock(void) { return 0; }
+
+void bc_grid(const uint8_t *data, size_t len) {
+    (void)data;
+    (void)len;
+}
+
+uint32_t bc_emoji_version(void) { return 150; }
+
+uint32_t bc_related(const uint8_t *word, size_t len, uint8_t *data, size_t cap) {
+    (void)word; (void)len; (void)data; (void)cap;
+    return 0;
+}
+
+uint32_t bc_zone_short(const uint8_t *name, size_t len, int64_t time, uint8_t *data, size_t cap) {
+    (void)name; (void)len; (void)time; (void)data; (void)cap;
+    return 0;
+}
+
+void bc_card(uint32_t index, const uint8_t *left, size_t ll, const uint8_t *note, size_t nl, const uint8_t *right, size_t rl, const uint8_t *detail, size_t dl) {
+    (void)index; (void)left; (void)ll; (void)note; (void)nl; (void)right; (void)rl; (void)detail; (void)dl;
+}
+
+uint32_t bc_zone(const uint8_t *name, size_t len, int64_t time) {
+    (void)time;
+    return len == 3 && !memcmp(name, "UTC", 3) ? 100000 : 0;
+}
+
 uint32_t bc_clipboard(uint8_t *text, size_t capacity) {
     if (!OpenClipboard(ui.window)) return 0;
     if (privateClipboard()) {

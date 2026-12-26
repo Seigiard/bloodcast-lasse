@@ -8,7 +8,8 @@ Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
 | --- | --- |
 | `⌥ Space` | Open or hide Bloodcast (`Alt Space` on Linux and Windows) |
 | `↑` `↓` `Return` | Pick a result and run it |
-| `Tab` or `⌘P` | Change the filter |
+| `Tab` | Ask AI from the home page on a Mac, or change the filter elsewhere |
+| `⌘P` | Change the filter |
 | `⌘K` | Show actions for the selected result |
 | `⌘,` | Open settings |
 | `Esc` | Clear the search, go back, then hide |
@@ -49,11 +50,32 @@ Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks 
 
 Templates are saved as plain text, so keep secrets out of them.
 
-## Math and conversions
-
-Type `128 * 1.25`, `32 F to C`, `1 GiB in MB` or `100 USD in DKK`. Return copies the result.
+## Exchange rates
 
 Currencies use the daily [ECB reference rates](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml), and the result shows their date. Run **Refresh Exchange Rates** to update them.
+
+## Questions and sentences
+
+Type it the way you'd say it. The answer shows up as a card, Return copies it, and `⌘Return` puts it back in the search so you can keep going.
+
+- **Money and units:** `what is $12 to dkk`, `how many cups in a liter`, `6'2" to m`, `100 kr med moms`
+- **Math:** `split a 480 kr dinner between 4 people with 10 percent tip`, `20 is what percent of 80`, `$1000 at 5% for 10 years`
+- **Time:** `5pm ldn in sf`, `time diff tokyo`, `monday in 3 weeks`, `days until christmas`, `week 44 2026`
+- **Commands:** `turn off my mac`, `make it dark`, `put this window on the left`, `open my downloads`, `where is my tax report`
+
+On a Mac with Apple Intelligence, sentences Bloodcast can't read are rewritten by Apple's on-device model. That takes about a second. The card shows how it was read, and Bloodcast still does the math itself. The model can't suggest shutting down, sleeping or anything else that would interrupt you.
+
+For everything else, `Tab` asks Apple Intelligence on your Mac. Nothing here goes online except when you pick Google. There's no weather, stocks or flight tracking.
+
+## Emoji and symbols
+
+**Search Emoji & Symbols** pastes the one you pick into the app you were using. `Tab` changes the category, and `⌘K` can copy instead or set your skin tone.
+
+You don't need the exact name. `so tired`, `lgtm`, `:)`, `:thumbsup:` and typos like `rokcet` all work, along with some Danish words. The emoji you use most move up. It all runs on your computer. On a Mac, words Bloodcast doesn't know are matched with Apple's built-in word model.
+
+## System commands
+
+Search for **Shut Down**, **Restart**, **Sleep**, **Lock Screen**, **Empty Trash**, **Toggle Mute** and more. You only see what your system supports. Shutting down, restarting, logging out and emptying the trash ask first.
 
 ## Notes
 
@@ -98,3 +120,7 @@ If you built it yourself, pull and build again.
 ## Where things are saved
 
 Everything is in `~/.bloodcast`. Set `BLOODCAST_HOME` to use another folder.
+
+## Data
+
+Emoji names come from [Unicode](https://www.unicode.org/license.txt). Cities come from [GeoNames](https://www.geonames.org) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and airports from [OurAirports](https://ourairports.com/data/).

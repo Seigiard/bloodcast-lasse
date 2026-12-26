@@ -68,6 +68,7 @@ priv fn applications(home: str) -> Vec<Row> needs { std.sys.Fs, std.sys.Env } {
     }
     let seen: Set<str> = Set.new()
     let result = builtins()
+    result.append_cloned(system_rows())
     for row in window_rows() { result.push(row.clone()) }
     for row in apps {
         if !seen.contains(row.title) {
