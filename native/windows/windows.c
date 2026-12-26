@@ -1796,6 +1796,8 @@ uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
     return ok;
 }
 
+uint32_t bc_update(void) { return 0; }
+
 uint32_t bc_clipboard(uint8_t *text, size_t capacity) {
     if (!OpenClipboard(ui.window)) return 0;
     if (privateClipboard()) {

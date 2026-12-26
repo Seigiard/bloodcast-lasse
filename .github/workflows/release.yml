@@ -1,0 +1,94 @@
+name: Release
+
+# Publish a GitHub release tagged like v0.1.0 to build it. It stays a
+# pre-release until the signed downloads are attached, so the update feed
+# always points at a finished build. Run it by hand to test signing only.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version for the test build
+        default: 0.1.0
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.run_id }}
+
+env:
+  TAG: ${{ github.event.release.tag_name }}
+  VERSION: ${{ github.event.release.tag_name || inputs.version }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  macos:
+    name: macOS (Apple silicon)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Hold as a pre-release while building
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --prerelease
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: anomalyco/blood/.github/actions/setup-blood@0d07ddcf89721ce27cff19f8a346029fc0f28937 # v0.0.22
+        with:
+          cache: 'false'
+
+      - name: Test
+        run: |
+          blood check
+          blood test
+          blood lint bloodcast
+          npm ci --prefix bridge --ignore-scripts --no-audit --no-fund --no-bin-links
+          npm test --prefix bridge
+
+      - name: Import signing credentials
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: ./scripts/macos/signing-setup.sh
+
+      - name: Build, sign and notarize
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          RELEASE_NOTES: ${{ github.event.release.body }}
+        run: BLOODCAST_VERSION="${VERSION#v}" ./scripts/macos/release.sh
+
+      - name: Remove signing credentials
+        if: always() && env.APPLE_SIGNING_DIR != ''
+        run: |
+          security delete-keychain "$APPLE_SIGNING_DIR/signing.keychain-db" || true
+          rm -rf "$APPLE_SIGNING_DIR"
+
+      - name: Keep the test build
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bloodcast-macos
+          path: dist/release
+          retention-days: 7
+
+      - name: Attach the downloads
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/release/* --clobber
+
+      - name: Make it the latest release
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --prerelease=false --latest

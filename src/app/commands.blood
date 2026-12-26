@@ -145,13 +145,24 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
             s.save = true
             refresh(mut s)
         }
+        "update" => check_updates(mut s)
         "quit" => s.quit = true
         _ => {}
     }
 }
 
+priv fn check_updates(mut s: State) needs { Native } {
+    if Native.update() == 1 { s.hide = true } else { s.notice = "Build from source to update" }
+}
+
+priv fn index_updates(mut s: State) {
+    if (s.capabilities & 128) == 0 { return }
+    s.catalog.push(Row { id: "update", title: "Check for Updates", icon: "arrow-down-circle", keywords: "upgrade version bloodcast" })
+}
+
 priv fn reload(mut s: State) needs { std.sys.Fs, std.sys.Env } {
     s.catalog = applications(s.home)
+    index_updates(mut s)
     read_shortcuts(mut s)
     discover(mut s)
     refresh(mut s)

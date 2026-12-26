@@ -13,7 +13,8 @@ Package {
                 "native/macos/GlassMenu.m",
                 "native/macos/Dialogs.m",
                 "native/macos/WindowManagement.m",
-                "native/macos/Clipboard.m"
+                "native/macos/Clipboard.m",
+                "native/macos/Updates.m"
             ]
             c_flags: ["-fobjc-arc", "-std=c23"]
             frameworks: ["AppKit", "Carbon", "QuartzCore", "CoreGraphics", "ApplicationServices", "ImageIO"]

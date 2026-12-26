@@ -8,16 +8,11 @@ It opens apps, finds files, does math, keeps notes and clipboard history, and ru
 
 > It's early. I use an Apple silicon Mac, Linux works, and Windows has only been tested in Wine. Not every Raycast extension runs yet.
 
-## Run it
+## Get it
 
-You need [Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22), Node 22+ and the Xcode 26 command line tools.
+On an Apple silicon Mac, download the DMG from [Releases](https://github.com/lassejlv/bloodcast/releases/latest) and drag Bloodcast to Applications. It's signed, notarized and updates itself.
 
-```sh
-./mac-app
-open dist/Bloodcast.app
-```
-
-For Linux and Windows, see [building Bloodcast](docs/development.md).
+On Linux and Windows you need to [build it yourself](docs/development.md) for now.
 
 ## Use it
 

@@ -4,11 +4,17 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <ImageIO/ImageIO.h>
 
-static const CGFloat panelWidth = 750, panelHeight = 475;
+static const CGFloat panelWidth = 750, panelHeight = 475, panelRadius = 26;
+static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMargin = 8;
 
 @interface HoverButton : NSButton
 @property(nonatomic) BOOL hovering;
 @property CGFloat restingShade;
+@end
+
+@interface FooterPill : NSView
+@property(readonly) NSView *content;
+- (void)useGlass:(BOOL)glass;
 @end
 
 @interface Panel : NSPanel
@@ -45,10 +51,9 @@ static const CGFloat panelWidth = 750, panelHeight = 475;
 @property NSTextView *reading;
 @property NSView *body;
 @property NSTextField *field, *status;
-@property NSButton *primary, *actions, *back, *filter, *platform;
+@property NSButton *primary, *actions, *back, *filter, *platform, *launcherMenu;
 @property NSImageView *mark;
-@property NSBox *footerDivider;
-@property NSVisualEffectView *contextChip, *actionChip;
+@property FooterPill *contextPill, *actionPill;
 @property NSMutableDictionary<NSNumber *, NSString *> *avatars;
 @property Results *table;
 @property NSScrollView *scroll, *detail;
@@ -60,6 +65,9 @@ static const CGFloat panelWidth = 750, panelHeight = 475;
 @property NSMenu *menu;
 @property BOOL updating, glass, shown;
 @property uint32_t depth;
+@property BOOL updates;
+@property NSString *availableVersion;
+@property NSView *updateBadge;
 @property NSInteger direction;
 @property NSRunningApplication *previous;
 @property NSMutableArray *events;
@@ -84,10 +92,13 @@ void shade(NSView *view, CALayer *layer, CGFloat strength);
 void trackRow(NSEvent *event);
 NSTextField *label(NSString *value, NSRect frame, CGFloat size, NSFontWeight weight, NSColor *color);
 NSImage *glyph(NSString *name, CGFloat size);
+NSColor *ink(CGFloat alpha);
 NSColor *subdued(void);
 NSAttributedString *attachment(NSImage *image, CGFloat offset);
 NSMutableAttributedString *caption(NSString *name, BOOL muted);
-NSAttributedString *footerTitle(NSString *title, NSArray<NSString *> *keys);
 NSImage *icon(NSString *path, uint32_t rgb);
 NSImage *avatar(NSString *path);
 void showSkeleton(BOOL loading);
+void showUpdateBadge(void);
+BOOL startUpdater(void);
+void dissolve(NSView *view, CGFloat band);

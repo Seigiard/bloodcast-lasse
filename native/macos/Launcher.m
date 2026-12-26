@@ -25,16 +25,17 @@ static NSButton *button(NSString *title, NSRect frame, NSInteger tag) {
     return b;
 }
 
-static NSVisualEffectView *footerChip(void) {
-    NSVisualEffectView *view = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
-    view.wantsLayer = YES;
-    view.material = NSVisualEffectMaterialPopover;
-    view.state = NSVisualEffectStateActive;
-    view.blendingMode = NSVisualEffectBlendingModeWithinWindow;
-    view.layer.cornerRadius = 14;
-    view.layer.masksToBounds = YES;
-    [app.body addSubview:view];
-    return view;
+static NSButton *footerButton(FooterPill *pill, CGFloat height, NSInteger tag) {
+    NSButton *b = button(@"", NSMakeRect(0, (pillHeight - height) / 2, height, height), tag);
+    b.layer.cornerRadius = height / 2;
+    [pill.content addSubview:b];
+    return b;
+}
+
+static void underlapFooter(NSScrollView *scroll) {
+    scroll.wantsLayer = YES;
+    scroll.automaticallyAdjustsContentInsets = NO;
+    scroll.contentInsets = NSEdgeInsetsMake(0, 0, footerInset, 0);
 }
 
 @implementation Controller
@@ -50,7 +51,10 @@ static NSVisualEffectView *footerChip(void) {
         }
     }
     if (nativeMenu) {
-        NSPoint origin = NSMakePoint(NSMaxX(button.frame) - _menu.size.width, button == _actions ? 39 + _menu.size.height : 430);
+        NSRect anchor = [button convertRect:button.bounds toView:_body];
+        BOOL footer = button == _actions || button == _launcherMenu;
+        NSPoint origin = NSMakePoint(button == _launcherMenu ? NSMinX(anchor) : NSMaxX(anchor) - _menu.size.width,
+                                     footer ? NSMaxY(anchor) + 8 + _menu.size.height : 430);
         [_menu popUpMenuPositioningItem:nil atLocation:origin inView:_body];
     }
     _menu = nil;
@@ -65,6 +69,21 @@ static NSVisualEffectView *footerChip(void) {
         item.target = self;
         item.tag = 37 | (i << 8);
         item.state = sender.tag == (NSInteger)i ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+    [self showMenuFrom:sender];
+}
+- (void)launcherMenu:(NSButton *)sender {
+    _menu = [NSMenu new];
+    NSMutableArray *items = [@[@[@"New Note", @26, @"n"], @[@"Settings…", @8, @","]] mutableCopy];
+    if (_updates) {
+        NSString *title = _availableVersion ? [NSString stringWithFormat:@"Update to %@…", _availableVersion] : @"Check for Updates…";
+        [items insertObject:@[title, @38, @""] atIndex:_availableVersion ? 0 : items.count];
+    }
+    [items addObject:@[@"Quit Bloodcast", @11, @"q"]];
+    for (NSArray *entry in items) {
+        NSMenuItem *item = [_menu addItemWithTitle:entry[0] action:@selector(button:) keyEquivalent:entry[2]];
+        item.target = self;
+        item.tag = [entry[1] integerValue];
     }
     [self showMenuFrom:sender];
 }
@@ -210,6 +229,8 @@ static NSVisualEffectView *footerChip(void) {
             button.controlSize = NSControlSizeSmall;
         }
     }
+    [_contextPill useGlass:glass];
+    [_actionPill useGlass:glass];
     [_body removeFromSuperview];
     NSRect bounds = NSMakeRect(0, 0, panelWidth, panelHeight);
     NSView *base;
@@ -217,7 +238,7 @@ static NSVisualEffectView *footerChip(void) {
         if (@available(macOS 26, *)) {
             NSGlassEffectView *surface = [[NSGlassEffectView alloc] initWithFrame:bounds];
             surface.style = NSGlassEffectViewStyleRegular;
-            surface.cornerRadius = 20;
+            surface.cornerRadius = panelRadius;
             surface.contentView = _body;
             base = surface;
         } else {
@@ -236,13 +257,13 @@ static NSVisualEffectView *footerChip(void) {
     }
     if (!_body.superview) [base addSubview:_body];
     base.wantsLayer = YES;
-    base.layer.cornerRadius = 20;
+    base.layer.cornerRadius = panelRadius;
     base.layer.cornerCurve = kCACornerCurveContinuous;
     base.layer.masksToBounds = YES;
     _window.contentView = base;
     _body.frame = bounds;
     _body.wantsLayer = YES;
-    _body.layer.cornerRadius = 20;
+    _body.layer.cornerRadius = panelRadius;
     _body.layer.cornerCurve = kCACornerCurveContinuous;
     _body.layer.masksToBounds = YES;
     [_window makeFirstResponder:_field];
@@ -289,7 +310,8 @@ static NSVisualEffectView *footerChip(void) {
     _platform = button(@"", NSMakeRect(panelWidth - 68, 436, 54, 28), 0);
     _platform.action = @selector(platformMenu:);
     _platform.hidden = YES;
-    _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 35, panelWidth, panelHeight - 86)];
+    _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, panelWidth, listHeight)];
+    underlapFooter(_scroll);
     _scroll.hasVerticalScroller = NO;
     _scroll.autohidesScrollers = YES;
     _scroll.drawsBackground = NO;
@@ -310,28 +332,31 @@ static NSVisualEffectView *footerChip(void) {
     [_table addTableColumn:column];
     _scroll.documentView = _table;
     [_body addSubview:_scroll];
-    _preview = [[NSView alloc] initWithFrame:NSMakeRect(317, 35, panelWidth - 317, panelHeight - 86)];
+    _preview = [[NSView alloc] initWithFrame:NSMakeRect(317, footerInset, panelWidth - 317, listHeight - footerInset)];
     [_body addSubview:_preview];
-    NSBox *rule = [[NSBox alloc] initWithFrame:NSMakeRect(0, 0, 1, panelHeight - 86)];
+    NSBox *rule = [[NSBox alloc] initWithFrame:NSMakeRect(0, 0, 1, listHeight - footerInset)];
     rule.boxType = NSBoxSeparator;
     [_preview addSubview:rule];
-    _heading = label(@"", NSMakeRect(18, 345, 397, 24), 17, NSFontWeightMedium, NSColor.labelColor);
+    _heading = label(@"", NSMakeRect(18, 328, 397, 24), 17, NSFontWeightMedium, NSColor.labelColor);
     _info = label(@"", NSMakeRect(18, 16, 397, 18), 12, NSFontWeightRegular, NSColor.secondaryLabelColor);
     [_preview addSubview:_heading];
     [_preview addSubview:_info];
     NSScrollView *reading = [NSTextView scrollableTextView];
-    reading.frame = NSMakeRect(15, 50, 406, 280);
+    reading.frame = NSMakeRect(15, 50, 406, 263);
     reading.drawsBackground = NO;
     _reading = (NSTextView *)reading.documentView;
     _reading.drawsBackground = NO;
     _reading.editable = NO;
     _reading.font = [NSFont systemFontOfSize:14];
     _reading.textColor = NSColor.labelColor;
+    reading.wantsLayer = YES;
+    dissolve(reading, 24);
     [_preview addSubview:reading];
     _thumbnail = [[NSImageView alloc] initWithFrame:reading.frame];
     _thumbnail.imageScaling = NSImageScaleProportionallyUpOrDown;
     [_preview addSubview:_thumbnail];
     _tiles = [[NSScrollView alloc] initWithFrame:_scroll.frame];
+    underlapFooter(_tiles);
     _tiles.drawsBackground = NO;
     _tiles.hasVerticalScroller = YES;
     _tiles.autohidesScrollers = YES;
@@ -339,6 +364,7 @@ static NSVisualEffectView *footerChip(void) {
     [_body addSubview:_tiles];
     _detail = [NSTextView scrollableTextView];
     _detail.frame = _scroll.frame;
+    underlapFooter(_detail);
     _detail.drawsBackground = NO;
     _text = (NSTextView *)_detail.documentView;
     _text.editable = NO;
@@ -346,22 +372,29 @@ static NSVisualEffectView *footerChip(void) {
     _text.textContainerInset = NSMakeSize(15, 15);
     _text.font = [NSFont systemFontOfSize:14];
     [_body addSubview:_detail];
-    _contextChip = footerChip();
-    _actionChip = footerChip();
+    _contextPill = [[FooterPill alloc] initWithFrame:NSMakeRect(pillMargin, pillMargin, pillHeight, pillHeight)];
+    _actionPill = [[FooterPill alloc] initWithFrame:_contextPill.frame];
+    [_body addSubview:_contextPill];
+    [_body addSubview:_actionPill];
     _mark = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
-    _mark.frame = NSMakeRect(14, 8, 18, 18);
-    [_body addSubview:_mark];
-    _status = label(@"Bloodcast", NSMakeRect(37, 8, 326, 17), 12, NSFontWeightRegular, subdued());
-    [_body addSubview:_status];
-    _primary = button(@"", NSMakeRect(380, 5, 246, 24), 4);
-    _primary.alignment = NSTextAlignmentRight;
-    _primary.lineBreakMode = NSLineBreakByTruncatingTail;
-    _footerDivider = [[NSBox alloc] initWithFrame:NSMakeRect(632, 10, 1, 14)];
-    _footerDivider.boxType = NSBoxSeparator;
-    [_body addSubview:_footerDivider];
-    _actions = button(@"", NSMakeRect(639, 5, 100, 24), 6);
+    _mark.frame = NSMakeRect(10, 9, 18, 18);
+    [_contextPill.content addSubview:_mark];
+    _status = label(@"", NSMakeRect(34, 9, 0, 17), 13, NSFontWeightMedium, subdued());
+    [_contextPill.content addSubview:_status];
+    _launcherMenu = footerButton(_contextPill, pillHeight, 0);
+    _launcherMenu.action = @selector(launcherMenu:);
+    _launcherMenu.image = glyph(@"menu", 16);
+    _launcherMenu.contentTintColor = subdued();
+    [_launcherMenu setAccessibilityLabel:@"Bloodcast Menu"];
+    _updateBadge = [[NSView alloc] initWithFrame:NSMakeRect(24, 24, 7, 7)];
+    _updateBadge.wantsLayer = YES;
+    _updateBadge.layer.cornerRadius = 3.5;
+    _updateBadge.layer.backgroundColor = NSColor.controlAccentColor.CGColor;
+    _updateBadge.hidden = YES;
+    [_launcherMenu addSubview:_updateBadge];
+    _primary = footerButton(_actionPill, 28, 4);
+    _actions = footerButton(_actionPill, 28, 6);
     [_actions setAccessibilityLabel:@"Actions"];
-    _actions.controlSize = NSControlSizeSmall;
 }
 @end
 
@@ -403,6 +436,8 @@ uint32_t bc_open(void) {
         EventTypeSpec type = { kEventClassKeyboard, kEventHotKeyPressed };
         EventHotKeyID id = { 'Bcas', 1 };
         uint32_t access = AXIsProcessTrusted() ? 0 : 64;
+        app.updates = startUpdater();
+        if (app.updates) access |= 128;
         if (InstallApplicationEventHandler(hot, 1, &type, NULL, &keyHandler) != noErr) return 5 | access;
         uint32_t paste = CGPreflightPostEventAccess() ? 16 : 0;
         if (RegisterEventHotKey(kVK_Space, optionKey, id, GetApplicationEventTarget(), 0, &hotKey) == noErr) return 7 | paste | access;

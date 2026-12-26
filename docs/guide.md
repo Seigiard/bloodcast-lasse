@@ -89,6 +89,12 @@ To run one from source, open **Manage Extensions → Open Extensions Folder**, c
 
 Change an extension's settings with `⌘K` → **Configure Extension**. They're stored as plain text in `~/.bloodcast/storage`. The [bridge notes](../bridge/README.md) list what works and what doesn't.
 
+## Updates
+
+The macOS download checks for updates once a day and asks before it installs one. Run **Check for Updates** to look now. Updating restarts Bloodcast, which clears clipboard history unless it's encrypted.
+
+If you built it yourself, pull and build again.
+
 ## Where things are saved
 
 Everything is in `~/.bloodcast`. Set `BLOODCAST_HOME` to use another folder.

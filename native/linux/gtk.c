@@ -1899,6 +1899,8 @@ uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
     return 1;
 }
 
+uint32_t bc_update(void) { return 0; }
+
 uint32_t bc_clipboard(uint8_t *text, size_t capacity) {
     GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
     if (pending_text) {

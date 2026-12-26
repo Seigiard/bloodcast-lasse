@@ -26,26 +26,70 @@ NSMutableAttributedString *caption(NSString *name, BOOL muted) {
     }];
 }
 
-NSAttributedString *footerTitle(NSString *title, NSArray<NSString *> *keys) {
-    NSMutableAttributedString *text = caption([title stringByAppendingString:@"  "], NO);
-    for (NSString *key in keys) {
-        NSImage *cap = [NSImage imageWithSize:NSMakeSize(18, 18) flipped:NO drawingHandler:^BOOL(NSRect rect) {
-            NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(rect, 0.5, 0.5) xRadius:5 yRadius:5];
-            [[NSColor.labelColor colorWithAlphaComponent:0.035] setFill];
-            [shape fill];
-            [[NSColor.labelColor colorWithAlphaComponent:0.18] setStroke];
-            shape.lineWidth = 0.75;
-            [shape stroke];
-            NSDictionary *style = @{NSFontAttributeName:[NSFont systemFontOfSize:11 weight:NSFontWeightMedium],
-                                    NSForegroundColorAttributeName:[NSColor.labelColor colorWithAlphaComponent:0.78]};
-            NSSize size = [key sizeWithAttributes:style];
-            [key drawAtPoint:NSMakePoint(round((18-size.width)/2),round((18-size.height)/2)) withAttributes:style];
-            return YES;
-        }];
-        [text appendAttributedString:attachment(cap,-5)];
-        [text appendAttributedString:caption(@" ", YES)];
+static NSAttributedString *footerTitle(NSString *title, NSColor *color, NSArray<NSString *> *keys) {
+    NSDictionary *style = @{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium], NSForegroundColorAttributeName:color};
+    NSString *shown = title;
+    for (NSUInteger end = title.length; end > 1 && [shown sizeWithAttributes:style].width > 260;) {
+        end = [title rangeOfComposedCharacterSequenceAtIndex:end - 1].location;
+        shown = [[title substringToIndex:end] stringByAppendingString:@"…"];
     }
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:shown attributes:style];
+    NSImage *caps = [NSImage imageWithSize:NSMakeSize(8 + keys.count * 20 - 2, 18) flipped:NO drawingHandler:^BOOL(__unused NSRect rect) {
+        for (NSUInteger i = 0; i < keys.count; i++) {
+            NSRect cap = NSMakeRect(8 + i * 20, 0, 18, 18);
+            [[NSColor.labelColor colorWithAlphaComponent:0.2] setStroke];
+            [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(cap, 0.5, 0.5) xRadius:5.5 yRadius:5.5] stroke];
+            NSDictionary *face = @{NSFontAttributeName:[NSFont systemFontOfSize:11 weight:NSFontWeightMedium], NSForegroundColorAttributeName:subdued()};
+            NSSize size = [keys[i] sizeWithAttributes:face];
+            CGFloat drop = [keys[i] isEqual:@"↵"] ? 1 : 0;
+            [keys[i] drawAtPoint:NSMakePoint(NSMidX(cap) - size.width / 2, 9 - size.height / 2 - drop) withAttributes:face];
+        }
+        return YES;
+    }];
+    [text appendAttributedString:attachment(caps, -4.5)];
     return text;
+}
+
+static void layoutFooter(NSString *status, NSString *action) {
+    CGFloat actionWidth = 0;
+    app.actionPill.hidden = !action.length;
+    if (action.length) {
+        app.primary.attributedTitle = footerTitle(action, NSColor.labelColor, @[@"↵"]);
+        app.actions.attributedTitle = footerTitle(@"Actions", ink(0.55), @[@"⌘", @"K"]);
+        [app.primary setAccessibilityLabel:action];
+        CGFloat first = ceil(app.primary.attributedTitle.size.width) + 18;
+        CGFloat second = ceil(app.actions.attributedTitle.size.width) + 18;
+        actionWidth = first + second + 10;
+        app.actionPill.frame = NSMakeRect(panelWidth - pillMargin - actionWidth, pillMargin, actionWidth, pillHeight);
+        app.primary.frame = NSMakeRect(4, 4, first, 28);
+        app.actions.frame = NSMakeRect(6 + first, 4, second, 28);
+    }
+    BOOL home = !app.depth && [status isEqual:@"Bloodcast"];
+    app.launcherMenu.hidden = !home;
+    app.mark.hidden = app.status.hidden = home;
+    app.status.stringValue = status;
+    app.contextPill.toolTip = home ? nil : status;
+    app.mark.image = app.layout == 1 ? icon([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"icons/store.png"], 0xed4556) : NSApp.applicationIconImage;
+    CGFloat text = MIN(ceil(app.status.fittingSize.width), panelWidth - actionWidth - 3 * pillMargin - 48);
+    app.contextPill.frame = NSMakeRect(pillMargin, pillMargin, home ? pillHeight : text + 46, pillHeight);
+    app.status.frame = NSMakeRect(34, 10, text, 16);
+}
+
+void showUpdateBadge(void) {
+    app.updateBadge.hidden = !app.availableVersion;
+    [app.launcherMenu setAccessibilityLabel:app.availableVersion ? @"Bloodcast Menu, update available" : @"Bloodcast Menu"];
+}
+
+void dissolve(NSView *view, CGFloat band) {
+    CAGradientLayer *mask = [view.layer.mask isKindOfClass:CAGradientLayer.class] ? (CAGradientLayer *)view.layer.mask : [CAGradientLayer layer];
+    BOOL flipped = view.layer.contentsAreFlipped;
+    CGFloat height = NSHeight(view.bounds);
+    mask.frame = view.bounds;
+    mask.startPoint = CGPointMake(0.5, flipped ? 1 : 0);
+    mask.endPoint = CGPointMake(0.5, flipped ? 0 : 1);
+    mask.colors = @[(id)NSColor.clearColor.CGColor, (id)[NSColor.blackColor colorWithAlphaComponent:0.22].CGColor, (id)NSColor.blackColor.CGColor];
+    mask.locations = @[@0, @(band * 0.6 / height), @(band / height)];
+    view.layer.mask = mask;
 }
 
 NSImage *icon(NSString *path, uint32_t rgb) {
@@ -108,7 +152,7 @@ void bc_begin(uint32_t light, uint32_t glass, uint32_t depth, const uint8_t *q, 
         NSString *query = str(q, qlen);
         if (![app.events.lastObject isKindOfClass:NSString.class] && ![app.field.stringValue isEqual:query]) app.field.stringValue = query;
         app.field.placeholderAttributedString = [[NSAttributedString alloc] initWithString:str(p, plen) attributes:@{
-            NSForegroundColorAttributeName:[NSColor.labelColor colorWithAlphaComponent:0.54],
+            NSForegroundColorAttributeName:ink(0.54),
             NSFontAttributeName:app.field.font
         }];
         app.direction = app.shown ? (depth > app.depth) - (depth < app.depth) : 0;
@@ -158,7 +202,8 @@ void bc_layout(uint32_t mode, const uint8_t *t, size_t tl, const uint8_t *p, siz
         app.field.frame = NSMakeRect(left, 437, right - left - (app.filter.hidden ? 0 : filterWidth + 6), 24);
         app.preview.hidden = mode != 2;
         CGFloat width = mode == 2 ? 317 : panelWidth;
-        app.scroll.frame = NSMakeRect(0, 35, width, panelHeight - 86);
+        app.scroll.frame = NSMakeRect(0, 0, width, listHeight);
+        for (NSView *view in @[app.scroll, app.tiles, app.detail]) dissolve(view, footerInset + 8);
         app.table.tableColumns.firstObject.width = width;
         app.table.doubleAction = mode == 2 ? @selector(choose:) : NULL;
         app.heading.stringValue = str(t,tl);
@@ -184,7 +229,7 @@ static void layoutTiles(uint32_t selected) {
     NSView *doc = app.tiles.documentView;
     doc.subviews = @[];
     CGFloat width = floor((panelWidth - 22) / (CGFloat)cols);
-    CGFloat height = MAX(panelHeight - 86, ceil(app.positions.count / (CGFloat)cols) * 103 + 14);
+    CGFloat height = MAX(listHeight - footerInset, ceil(app.positions.count / (CGFloat)cols) * 103 + 14);
     doc.frame = NSMakeRect(0, 0, panelWidth - 4, height);
     for (NSUInteger i = 0; i < app.positions.count; i++) {
         NSArray *item = app.rows[app.positions[i].unsignedIntegerValue];
@@ -233,7 +278,7 @@ void showSkeleton(BOOL loading) {
     view.wantsLayer = YES;
     view.layer.masksToBounds = YES;
     [view setAccessibilityElement:NO];
-    [app.body addSubview:view];
+    [app.body addSubview:view positioned:NSWindowBelow relativeTo:app.contextPill];
     app.skeleton = view;
     CGFloat top = NSHeight(view.bounds);
     BOOL store = app.layout == 1;
@@ -269,6 +314,7 @@ void showSkeleton(BOOL loading) {
         mask.fillColor = [NSColor.labelColor colorWithAlphaComponent:0.14].CGColor;
     }];
     [view.layer addSublayer:mask];
+    dissolve(view, footerInset + 8);
     if (!reduceMotion()) {
         CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"opacity"];
         pulse.fromValue = @0.48;
@@ -283,20 +329,8 @@ void showSkeleton(BOOL loading) {
 
 void bc_end(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, size_t al, const uint8_t *d, size_t dl, uint32_t loading) {
     @autoreleasepool {
-        app.status.stringValue = str(s, sl);
-        app.status.toolTip = app.status.stringValue;
-        app.mark.image = app.layout == 1 ? icon([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"icons/store.png"], 0xed4556) : NSApp.applicationIconImage;
-        app.primary.attributedTitle = footerTitle(str(a, al), @[@"↵"]);
-        CGFloat w = MIN(246, ceil(app.primary.attributedTitle.size.width) + 12);
-        app.primary.frame = NSMakeRect(626 - w, 5, w, 24);
-        app.actionChip.frame = NSMakeRect(618 - w, 3, 124 + w, 28);
-        app.actionChip.hidden = !al;
-        CGFloat statusWidth = ceil([app.status.stringValue sizeWithAttributes:@{NSFontAttributeName:app.status.font}].width);
-        app.contextChip.frame = NSMakeRect(8, 3, MIN(statusWidth, 326) + 41, 28);
+        layoutFooter(str(s, sl), str(a, al));
         [(NSTextView *)app.field.currentEditor setInsertionPointColor:NSColor.labelColor];
-        [app.primary setAccessibilityLabel:str(a, al)];
-        app.actions.attributedTitle = footerTitle(@"Actions", @[@"⌘", @"K"]);
-        app.primary.hidden = app.actions.hidden = app.footerDivider.hidden = !al;
         app.detail.hidden = !dl;
         app.scroll.hidden = loading || dl > 0 || app.layout == 3;
         app.tiles.hidden = loading || app.layout != 3 || dl > 0;

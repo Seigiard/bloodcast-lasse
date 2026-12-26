@@ -4,7 +4,7 @@ You need [Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22)
 
 ## macOS
 
-You need an Apple silicon Mac with the Xcode 26 command line tools or newer.
+You need an Apple silicon Mac with the Xcode 27 command line tools or newer.
 
 ```sh
 ./mac-app
@@ -17,7 +17,7 @@ To install it, quit the running copy first:
 ditto dist/Bloodcast.app /Applications/Bloodcast.app
 ```
 
-The build is signed locally, not notarized. It remembers where Node is, so build again if you move or upgrade Node.
+This build is signed locally, not notarized, and doesn't update itself. It remembers where Node is, so build again if you move or upgrade Node.
 
 It runs on macOS 15 and newer. Liquid Glass needs macOS 26, and older versions get vibrancy and standard menus. Reduce Motion and Reduce Transparency are respected.
 
@@ -57,6 +57,23 @@ npm test --prefix bridge
 
 On Linux, set `BLOOD_CC` as above first.
 
+## Releasing
+
+Publish a GitHub release tagged like `v0.1.0`. The [release workflow](../.github/workflows/release.yml) builds the Mac app, signs and notarizes it, and attaches the downloads and the update feed. The release stays a pre-release until that's done. If it fails, fix it and re-run the job.
+
+Run the workflow by hand to test signing without publishing anything.
+
+It needs the `APPLE_TEAM_ID` variable and these secrets:
+
+| Secret | What it is |
+| --- | --- |
+| `APPLE_CERTIFICATE_P12_BASE64` | Developer ID certificate and private key |
+| `APPLE_CERTIFICATE_PASSWORD` | Password for that file |
+| `APPLE_NOTARY_KEY_P8_BASE64`, `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID` | App Store Connect team key |
+| `SPARKLE_ED_PRIVATE_KEY` | Signs updates, and has to match `SUPublicEDKey` in [Info.plist](../native/macos/Info.plist) |
+
+Keep a backup of the Sparkle key. Without it, installed copies can't update.
+
 ## Finding your way around
 
 Start at [src/main.blood](../src/main.blood).
@@ -69,5 +86,6 @@ Start at [src/main.blood](../src/main.blood).
 | [src/extensions](../src/extensions) | Extensions and the Store |
 | [native](../native) | AppKit, GTK and Win32 |
 | [bridge](../bridge) | The Node side, with its own tests |
+| [scripts/macos](../scripts/macos) | Signing, notarizing and packaging |
 
 Blood keeps all the state. The native code draws it and sends input back. Node only starts when something needs it, like an extension, the Store, AI or encrypted history, and stops after 20 idle seconds.

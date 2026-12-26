@@ -62,6 +62,49 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
 - (void)viewDidHide { [super viewDidHide]; self.hovering = NO; }
 @end
 
+@implementation FooterPill {
+    NSView *_surface;
+    BOOL _glass;
+}
+- (instancetype)initWithFrame:(NSRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.wantsLayer = YES;
+        _content = [[NSView alloc] initWithFrame:self.bounds];
+        _content.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [self addSubview:_content];
+    }
+    return self;
+}
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer {
+    self.layer.cornerRadius = pillHeight / 2;
+    self.layer.borderWidth = _glass ? 0 : 1;
+    self.layer.borderColor = [NSColor.labelColor colorWithAlphaComponent:0.14].CGColor;
+    self.layer.backgroundColor = _glass ? NSColor.clearColor.CGColor : NSColor.windowBackgroundColor.CGColor;
+}
+- (void)useGlass:(BOOL)glass {
+    [_surface removeFromSuperview];
+    [_content removeFromSuperview];
+    _surface = nil;
+    if (@available(macOS 26, *)) {
+        if (glass) {
+            NSGlassEffectView *surface = [[NSGlassEffectView alloc] initWithFrame:self.bounds];
+            surface.style = NSGlassEffectViewStyleRegular;
+            surface.cornerRadius = pillHeight / 2;
+            surface.contentView = _content;
+            if (@available(macOS 27, *)) surface.effectIsInteractive = YES;
+            _surface = surface;
+        }
+    }
+    _glass = _surface != nil;
+    NSView *view = _surface ?: _content;
+    view.frame = self.bounds;
+    view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [self addSubview:view];
+    self.needsDisplay = YES;
+}
+@end
+
 @implementation Panel
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (void)sendEvent:(NSEvent *)event {
@@ -188,6 +231,14 @@ NSTextField *label(NSString *value, NSRect frame, CGFloat size, NSFontWeight wei
     return field;
 }
 
-NSColor *subdued(void) {
-    return [NSColor.labelColor colorWithAlphaComponent:0.68];
+NSColor *ink(CGFloat alpha) {
+    return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+        __block NSColor *color;
+        [appearance performAsCurrentDrawingAppearance:^{
+            color = [NSColor colorWithCGColor:[NSColor.labelColor colorWithAlphaComponent:alpha].CGColor];
+        }];
+        return color;
+    }];
 }
+
+NSColor *subdued(void) { return ink(0.68); }

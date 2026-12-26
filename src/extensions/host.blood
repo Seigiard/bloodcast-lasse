@@ -31,7 +31,8 @@ priv fn pump(mut s: State, mut child: std.sys.PipeChild, mut buffer: std.bytes.B
 priv fn start_bridge(mut s: State) -> Option<std.sys.PipeChild> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     let script = std.path.join(s.assets, "bridge/host.cjs")
     if !(std.sys.Fs.exists(script) ?? false) { return .None }
-    let local = (std.sys.Fs.read_text(std.path.join(s.assets, "node-path")) ?? "node").trim()
+    let bundled = std.path.join(s.assets, "../MacOS/node")
+    let local = if std.sys.Fs.exists(bundled) ?? false { bundled } else { (std.sys.Fs.read_text(std.path.join(s.assets, "node-path")) ?? "node").trim().clone() }
     let node = std.sys.Env.var("BLOODCAST_NODE") ?? local
     let command = std.sys.argv_command([node, script, std.path.join(s.data, "extensions"), std.path.join(s.data, "storage")])
     command.stdout = .Capture

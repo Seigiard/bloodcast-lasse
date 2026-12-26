@@ -111,6 +111,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         }
     }
     if kind == 8 { show_settings(mut s); return }
+    if kind == 38 { check_updates(mut s); return }
     if kind == 12 || kind == 14 || kind == 15 {
         if index >= s.rows.len() { return }
         s.selected = index

@@ -12,6 +12,7 @@ priv extern service Native {
     fn confirm(title: [u8], message: [u8], verb: [u8], destructive: u32) -> u32 = "bc_confirm"
     fn welcome(flags: u32, light: u32, history: u32, logo: [u8]) = "bc_welcome"
     fn layout(mode: u32, title: [u8], preview: [u8], info: [u8]) = "bc_layout"
+    fn update() -> u32 = "bc_update"
     fn close() = "bc_close"
     fn begin(light: u32, glass: u32, depth: u32, query: [u8], placeholder: [u8], filter: [u8]) = "bc_begin"
     fn row(index: u32, group: [u8], title: [u8], subtitle: [u8], meta: [u8], icon: [u8], color: u32) = "bc_row"

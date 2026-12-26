@@ -48,7 +48,7 @@
     return YES;
 }
 - (void)present:(NSMenu *)menu from:(NSButton *)anchor {
-    BOOL above = anchor == app.actions;
+    BOOL leading = anchor == app.launcherMenu, above = leading || anchor == app.actions;
     _items = menu.itemArray;
     _buttons = [NSMutableArray new];
     _current = -1;
@@ -60,7 +60,8 @@
     CGFloat contentHeight = _items.count * rowHeight;
     CGFloat height = MIN(contentHeight, 12 * rowHeight) + 12;
     NSRect buttonFrame = [anchor convertRect:anchor.bounds toView:nil];
-    NSRect frame = NSMakeRect(NSMaxX(buttonFrame) - width, above ? NSMaxY(buttonFrame) + 8 : NSMinY(buttonFrame) - 6, width, height);
+    NSRect frame = NSMakeRect(NSMaxX(buttonFrame) - width, NSMinY(buttonFrame) - 6, width, height);
+    if (above) frame.origin = NSMakePoint(leading ? pillMargin : panelWidth - pillMargin - width, pillHeight + 2 * pillMargin);
     if (!above) frame.origin.y -= height;
     [self setFrame:[app.window convertRectToScreen:frame] display:NO];
     self.appearance = app.window.appearance;
@@ -92,13 +93,16 @@
         button.layer.cornerRadius = 11;
         [button setAccessibilityLabel:item.title];
         CGFloat inset = above ? 10 : 27;
-        [button addSubview:label(item.title, NSMakeRect(inset, 6, button.frame.size.width - inset - (above ? 32 : 10), 18), 13, NSFontWeightRegular, NSColor.labelColor)];
+        [button addSubview:label(item.title, NSMakeRect(inset, 6, button.frame.size.width - inset - (above ? 42 : 10), 18), 13, NSFontWeightRegular, NSColor.labelColor)];
         if (item.state == NSControlStateValueOn) {
             checked = i;
             [button setAccessibilitySelected:YES];
             [button addSubview:label(@"✓", NSMakeRect(8, 6, 17, 18), 13, NSFontWeightMedium, NSColor.labelColor)];
-        } else if (above && i == 0) {
-            [button addSubview:label(@"↵", NSMakeRect(button.frame.size.width - 25, 6, 18, 18), 13, NSFontWeightMedium, subdued())];
+        } else if (item.keyEquivalent.length) {
+            NSString *keys = [item.keyEquivalent isEqual:@"\r"] ? @"↵" : [@"⌘" stringByAppendingString:item.keyEquivalent.uppercaseString];
+            NSTextField *hint = label(keys, NSMakeRect(button.frame.size.width - 42, 6, 34, 18), 13, NSFontWeightMedium, subdued());
+            hint.alignment = NSTextAlignmentRight;
+            [button addSubview:hint];
         }
         [_buttons addObject:button];
         [list addSubview:button];
@@ -122,7 +126,7 @@
             if ((e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeRightMouseDown) && e.window != self) {
                 if (e.window == app.window) {
                     NSView *hit = [app.body hitTest:e.locationInWindow];
-                    if (hit != anchor && (hit == app.platform || hit == app.filter || hit == app.actions))
+                    if (hit != anchor && (hit == app.platform || hit == app.filter || hit == app.actions || hit == app.launcherMenu))
                         [NSApp postEvent:e atStart:YES];
                 }
                 break;

@@ -28,6 +28,7 @@ priv fn run() -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process, st
     defer Native.close()
     s.hotkey = (flags & 2) != 0
     s.capabilities = flags
+    index_updates(mut s)
     s.rates = load_rates(s.data)
     read_shortcuts(mut s)
     refresh(mut s)

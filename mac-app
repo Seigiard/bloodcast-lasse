@@ -5,6 +5,7 @@ blood pkg fetch
 blood build
 app=dist/Bloodcast.app
 bin="$app/Contents/Resources"
+rm -rf "$app"
 mkdir -p "$bin/icons" "$bin/bridge" "$app/Contents/MacOS"
 cp bloodcast "$app/Contents/MacOS/Bloodcast"
 swiftc -target arm64-apple-macos15 -parse-as-library -O native/macos/Assistant.swift -o "$app/Contents/MacOS/Assistant"
@@ -16,6 +17,10 @@ cp bridge/package*.json "$bin/bridge/"
 npm ci --prefix "$bin/bridge" --ignore-scripts --no-audit --no-fund --no-bin-links
 node -p 'process.execPath' > "$bin/node-path"
 cp native/macos/Info.plist "$app/Contents/Info.plist"
+if [ -n "${BLOODCAST_VERSION:-}" ]; then
+    plutil -replace CFBundleShortVersionString -string "$BLOODCAST_VERSION" "$app/Contents/Info.plist"
+    plutil -replace CFBundleVersion -string "$BLOODCAST_VERSION" "$app/Contents/Info.plist"
+fi
 if [ -f icons/Bloodcast.icns ]; then cp icons/Bloodcast.icns "$app/Contents/Resources/"; fi
 codesign --force --sign - "$app"
 printf '%s\n' "Built $app"
