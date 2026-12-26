@@ -1,0 +1,42 @@
+namespace bloodcast
+
+priv fn pump(mut s: State, mut child: std.sys.PipeChild, mut buffer: std.bytes.Bytes) -> bool needs { std.sys.Process } {
+    for request in s.outbox {
+        child.write_all("$request\n") catch { std.sys.IoError { .. } => return false }
+    }
+    s.outbox.clear()
+    for _ in 0..16u64 {
+        let before = buffer.len()
+        let n = child.read_within(mut buffer, 0) catch {
+            std.sys.IoError { kind, .. } => return kind is .TimedOut
+        }
+        if n == 0 || buffer.len() > 40000000 { return false }
+        let start: u64 = 0
+        for i in before..buffer.len() {
+            if buffer.byte(i) == 10 {
+                let text = std.text.from_utf8_slice(buffer.view_of()[start..i]) catch { std.Malformed { .. } => return false }
+                receive(mut s, text)
+                start = i + 1
+            }
+        }
+        if start > 0 {
+            let tail = std.bytes.Bytes.new()
+            tail.push_bytes(buffer.view_of()[start..buffer.len()])
+            buffer = move tail
+        }
+    }
+    true
+}
+
+priv fn start_bridge(mut s: State) -> Option<std.sys.PipeChild> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let script = std.path.join(s.assets, "bridge/host.cjs")
+    if !(std.sys.Fs.exists(script) ?? false) { return .None }
+    let local = (std.sys.Fs.read_text(std.path.join(s.assets, "node-path")) ?? "node").trim()
+    let node = std.sys.Env.var("BLOODCAST_NODE") ?? local
+    let command = std.sys.argv_command([node, script, std.path.join(s.data, "extensions"), std.path.join(s.data, "storage")])
+    command.stdout = .Capture
+    command.stderr = .Inherit
+    let child = std.sys.spawn_stdin(command) catch { std.sys.IoError { .. } => return .None }
+    s.bridge = true
+    .Some(move child)
+}

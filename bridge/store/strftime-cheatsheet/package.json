@@ -1,0 +1,19 @@
+{
+  "name": "strftime-cheatsheet",
+  "title": "Strftime Cheatsheet",
+  "description": "Search strftime date and time codes by meaning or example.",
+  "icon": "extension-icon.png",
+  "author": "antonengelhardt",
+  "license": "MIT",
+  "categories": [
+    "Developer Tools"
+  ],
+  "commands": [
+    {
+      "name": "search-format-codes",
+      "title": "Search Format Codes",
+      "description": "Search strftime date and time codes by meaning or example.",
+      "mode": "view"
+    }
+  ]
+}

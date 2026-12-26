@@ -1,0 +1,72 @@
+{
+  "name": "tip-calculator",
+  "title": "Tip Calculator",
+  "description": "Split a bill and tip between people.",
+  "icon": "command-icon.png",
+  "author": "Visual-Studio-Coder",
+  "contributors": [
+    "pernielsentikaer"
+  ],
+  "license": "MIT",
+  "categories": [
+    "Finance"
+  ],
+  "preferences": [
+    {
+      "name": "currency",
+      "description": "Enter the symbol of the currency you use.",
+      "type": "textfield",
+      "title": "Currency symbol",
+      "placeholder": "€, $, ₹",
+      "required": false,
+      "default": ""
+    },
+    {
+      "name": "currencyPosition",
+      "description": "Should the currency be placed before or after the values?",
+      "type": "dropdown",
+      "required": false,
+      "title": "Currency position",
+      "placeholder": "Should currency be pre- or appended?",
+      "data": [
+        {
+          "title": "Append",
+          "value": "append"
+        },
+        {
+          "title": "Prepend",
+          "value": "prepend"
+        }
+      ],
+      "default": "prepend"
+    }
+  ],
+  "commands": [
+    {
+      "name": "calculate-tip",
+      "title": "Calculate Tip",
+      "description": "Split a bill and tip between people.",
+      "mode": "view",
+      "arguments": [
+        {
+          "name": "bill",
+          "type": "text",
+          "placeholder": "Bill (Currency)",
+          "required": true
+        },
+        {
+          "name": "tip",
+          "type": "text",
+          "placeholder": "Tip %",
+          "required": true
+        },
+        {
+          "name": "people",
+          "type": "text",
+          "placeholder": "Number of People",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

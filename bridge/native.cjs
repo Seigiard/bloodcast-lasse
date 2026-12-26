@@ -1,0 +1,78 @@
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+
+const mac = process.platform === "darwin";
+const windows = process.platform === "win32";
+
+function invoke(program, args, input, read = false) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, {
+      timeout: 15000,
+      stdio: [input === undefined ? "ignore" : "pipe", read ? "pipe" : "ignore", read ? "pipe" : "ignore"],
+    });
+    let output = "";
+    let error = "";
+    child.stdout?.setEncoding("utf8").on("data", (data) => { output += data; });
+    child.stderr?.setEncoding("utf8").on("data", (data) => { error += data; });
+    child.on("error", () => reject(new Error(`${program} unavailable`)));
+    child.on("close", (code) => {
+      if (code === 0) resolve(output);
+      else if (read && /target .* not available|nothing is copied|no selection/i.test(error)) resolve(undefined);
+      else reject(new Error(`${program} failed`));
+    });
+    child.stdin?.on("error", reject).end(input);
+  });
+}
+
+async function clipboard(input) {
+  const read = input === undefined;
+  if (mac) return invoke(read ? "pbpaste" : "pbcopy", [], input, read);
+  if (windows) {
+    const script = read
+      ? "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); [Console]::Write((Get-Clipboard -Raw))"
+      : "[Console]::InputEncoding = [Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())";
+    return invoke("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], input, read);
+  }
+  if (process.env.WAYLAND_DISPLAY) {
+    return invoke(read ? "wl-paste" : "wl-copy", read ? ["--no-newline"] : [], input, read);
+  }
+  return invoke("xclip", ["-selection", "clipboard", read ? "-out" : "-in"], input, read);
+}
+
+const Clipboard = {
+  async copy(content, options) {
+    if (options?.concealed || options?.transient) throw new Error("Concealed clipboard not supported.");
+    const text = ["string", "number"].includes(typeof content) ? String(content) : content?.text;
+    if (typeof text !== "string") throw new Error("Only text clipboard content is supported.");
+    await clipboard(text);
+  },
+  async readText() { return clipboard(); },
+  async read() { return { text: await clipboard() }; },
+  async clear() { await clipboard(""); },
+  async paste(content) {
+    const text = ["string", "number"].includes(typeof content) ? String(content) : content?.text;
+    if (typeof text !== "string" || !text || text.length > 1048576) throw new Error("Expected clipboard text.");
+    process.send({ topic: "paste", text });
+  },
+};
+
+async function open(target, application) {
+  if (typeof target !== "string" || !target || target.startsWith("-")) throw new Error("Invalid target.");
+  if (mac) {
+    const name = typeof application === "string" ? application : application?.path;
+    await invoke("open", name ? ["-a", name, "--", target] : ["--", target]);
+  } else if (windows) {
+    if (target.startsWith("/")) throw new Error("Invalid Windows target.");
+    await invoke("explorer.exe", [target]);
+  } else {
+    await invoke("xdg-open", [target]);
+  }
+}
+
+async function showInFinder(file) {
+  if (mac) await invoke("open", ["-R", "--", file]);
+  else if (windows) await invoke("explorer.exe", [`/select,${path.resolve(file)}`]);
+  else await open(path.dirname(path.resolve(file)));
+}
+
+module.exports = { Clipboard, open, showInFinder };

@@ -1,0 +1,193 @@
+#import "Launcher.h"
+
+BOOL reduceMotion(void) {
+    return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+}
+
+void arrive(NSView *view, CGFloat dx, CGFloat dy, CFTimeInterval duration) {
+    CALayer *layer = view.layer;
+    if (!layer || reduceMotion()) return;
+    CABasicAnimation *shift = [CABasicAnimation animationWithKeyPath:dx ? @"transform.translation.x" : @"transform.translation.y"];
+    shift.fromValue = @(dx ?: dy);
+    shift.toValue = @0;
+    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @0;
+    fade.toValue = @1;
+    shift.duration = duration;
+    fade.duration = duration * 0.8;
+    shift.timingFunction = fade.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.2 :0.75 :0.2 :1];
+    [layer addAnimation:shift forKey:@"arrival"];
+    [layer addAnimation:fade forKey:@"reveal"];
+}
+
+static void trackPointer(NSView *view) {
+    view.wantsLayer = YES;
+    NSTrackingAreaOptions options = NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved |
+        NSTrackingActiveAlways | NSTrackingInVisibleRect;
+    [view addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect options:options owner:view userInfo:nil]];
+}
+
+void shade(NSView *view, CALayer *layer, CGFloat strength) {
+    [view.effectiveAppearance performAsCurrentDrawingAppearance:^{
+        CGColorRef color = [NSColor.labelColor colorWithAlphaComponent:strength].CGColor;
+        if (layer.backgroundColor && CGColorEqualToColor(layer.backgroundColor, color)) return;
+        CABasicAnimation *step = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
+        step.fromValue = (__bridge id)(layer.presentationLayer.backgroundColor ?: layer.backgroundColor ?: NSColor.clearColor.CGColor);
+        step.toValue = (__bridge id)color;
+        step.duration = strength ? 0.085 : 0.13;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        layer.backgroundColor = color;
+        [CATransaction commit];
+        if (!reduceMotion()) [layer addAnimation:step forKey:@"hover"];
+    }];
+}
+
+@implementation HoverButton
+- (instancetype)initWithFrame:(NSRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        trackPointer(self);
+        self.layer.cornerRadius = 10;
+    }
+    return self;
+}
+- (void)setHovering:(BOOL)value {
+    if (_hovering == value) return;
+    _hovering = value;
+    shade(self, self.layer, _restingShade + (value ? 0.06 : 0));
+}
+- (void)mouseEntered:(NSEvent *)e { self.hovering = YES; }
+- (void)mouseMoved:(NSEvent *)e { self.hovering = YES; }
+- (void)mouseExited:(NSEvent *)e { self.hovering = NO; }
+- (void)viewDidHide { [super viewDidHide]; self.hovering = NO; }
+@end
+
+@implementation Panel
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (void)sendEvent:(NSEvent *)event {
+    if (event.type == NSEventTypeKeyDown) {
+        trackRow(nil);
+        if (event.modifierFlags & NSEventModifierFlagCommand) {
+            NSString *key = event.charactersIgnoringModifiers.lowercaseString;
+            if ([key isEqual:@"k"]) { emit(6); return; }
+            if ([key isEqual:@","]) { emit(8); return; }
+            if ([key isEqual:@"q"]) { emit(11); return; }
+            if ([key isEqual:@"w"]) { emit(31); return; }
+            if ([key isEqual:@"n"]) { emit(26); return; }
+            if ([key isEqual:@"."]) { emit(27); return; }
+            if ([key isEqual:@"p"]) { emit(33); return; }
+            if ([key isEqual:@"f"]) { emit(28); return; }
+            if (event.keyCode == kVK_Return) { emit(29); return; }
+            if (event.keyCode == kVK_Delete) { emit(30); return; }
+            NSDictionary *edit = @{@"x":@"cut:", @"c":@"copy:", @"v":@"paste:", @"a":@"selectAll:", @"z":@"undo:"};
+            NSString *selector = edit[key];
+            if (selector && [NSApp sendAction:NSSelectorFromString(selector) to:nil from:self]) return;
+        }
+        if (![self.firstResponder isKindOfClass:NSTextView.class] || ![(NSTextView *)self.firstResponder hasMarkedText]) {
+            switch (event.keyCode) {
+                case kVK_LeftArrow: if (app.layout == 3) { emit(35); return; } break;
+                case kVK_RightArrow: if (app.layout == 3) { emit(36); return; } break;
+                case kVK_DownArrow: emit(2); return;
+                case kVK_UpArrow: emit(3); return;
+                case kVK_Return: case kVK_ANSI_KeypadEnter: emit(4); return;
+                case kVK_Escape: emit(5); return;
+                case kVK_Tab: emit(7); return;
+            }
+        }
+    }
+    [super sendEvent:event];
+    if (event.type == NSEventTypeMouseMoved || event.type == NSEventTypeScrollWheel) trackRow(event);
+}
+@end
+
+@implementation Preferences
+- (void)sendEvent:(NSEvent *)event {
+    if (event.type == NSEventTypeKeyDown) {
+        BOOL command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;
+        if (command && event.keyCode == kVK_ANSI_S && self.save) {
+            [self.save performClick:nil];
+            return;
+        }
+        if (event.keyCode == kVK_Escape || (command && event.keyCode == kVK_ANSI_W)) {
+            [self performClose:nil];
+            return;
+        }
+        if (command && event.keyCode == kVK_ANSI_Q) { emit(11); return; }
+        if (command && [self.firstResponder isKindOfClass:NSTextView.class]) {
+            NSTextView *view = (NSTextView *)self.firstResponder;
+            switch (event.keyCode) {
+                case kVK_ANSI_A: [view selectAll:nil]; return;
+                case kVK_ANSI_C: [view copy:nil]; return;
+                case kVK_ANSI_X: [view cut:nil]; return;
+                case kVK_ANSI_V: [view pasteAsPlainText:nil]; return;
+                case kVK_ANSI_Z:
+                    if (event.modifierFlags & NSEventModifierFlagShift) [view.undoManager redo];
+                    else [view.undoManager undo];
+                    return;
+            }
+        }
+    }
+    [super sendEvent:event];
+}
+@end
+
+@implementation Highlight
+- (void)enableHover {
+    self.wantsLayer = YES;
+    _hover = [CALayer layer];
+    _hover.cornerRadius = 8;
+    [self.layer insertSublayer:_hover atIndex:0];
+}
+- (void)layout {
+    [super layout];
+    _hover.frame = NSInsetRect(self.bounds, 8, 0);
+}
+- (void)setHovering:(BOOL)value {
+    if (_hovering == value) return;
+    _hovering = value;
+    shade(self, _hover, value ? 0.06 : 0);
+}
+- (void)drawSelectionInRect:(NSRect)dirty {
+    [[NSColor.labelColor colorWithAlphaComponent:0.10] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 8, 0) xRadius:8 yRadius:8] fill];
+}
+@end
+
+@implementation Results
+- (void)mouseExited:(NSEvent *)event { trackRow(nil); }
+- (void)rightMouseDown:(NSEvent *)event {
+    NSInteger row = [self rowAtPoint:[self convertPoint:event.locationInWindow fromView:nil]];
+    if (row < 0 || ![self.delegate tableView:self shouldSelectRow:row]) return;
+    [self selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
+    emit(6);
+}
+@end
+
+void trackRow(NSEvent *event) {
+    Results *table = app.table;
+    Highlight *target = nil;
+    if (event && !app.menu && !app.scroll.hidden) {
+        NSPoint point = [table convertPoint:event.locationInWindow fromView:nil];
+        NSInteger row = [table rowAtPoint:point];
+        if (row >= 0 && NSPointInRect(point, table.visibleRect) && [app tableView:table shouldSelectRow:row])
+            target = (Highlight *)[table rowViewAtRow:row makeIfNecessary:NO];
+    }
+    if (table.hovered == target) return;
+    table.hovered.hovering = NO;
+    table.hovered = target;
+    target.hovering = YES;
+}
+
+NSTextField *label(NSString *value, NSRect frame, CGFloat size, NSFontWeight weight, NSColor *color) {
+    NSTextField *field = [NSTextField labelWithString:value];
+    field.frame = frame;
+    field.font = [NSFont systemFontOfSize:size weight:weight];
+    field.textColor = color;
+    field.lineBreakMode = NSLineBreakByTruncatingTail;
+    field.maximumNumberOfLines = 1;
+    return field;
+}
+
+NSColor *subdued(void) {
+    return [NSColor.labelColor colorWithAlphaComponent:0.68];
+}

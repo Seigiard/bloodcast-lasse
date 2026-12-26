@@ -1,0 +1,23 @@
+{
+  "name": "http-status-codes",
+  "title": "HTTP Status Codes",
+  "description": "Search HTTP codes, copy a code or open MDN.",
+  "icon": "command-icon.png",
+  "author": "Alex_",
+  "contributors": [
+    "PKlempe"
+  ],
+  "pastContributors": [
+    "pernielsentikaer",
+    "lucasmezencio"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "index",
+      "title": "Search HTTP Status Codes",
+      "description": "Search all available HTTP status codes by code or description",
+      "mode": "view"
+    }
+  ]
+}

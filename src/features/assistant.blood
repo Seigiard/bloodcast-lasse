@@ -1,0 +1,36 @@
+namespace bloodcast
+
+priv fn ask_rows(mut s: State) {
+    s.rows.clear()
+    if !s.answer.is_empty() {
+        s.detail = s.answer.clone()
+        s.rows.push(Row { id: "answer", title: "Answer", actions: ["Copy Answer", "Save as Note", "New Question"] })
+        return
+    }
+    if s.asking { s.detail = "Waiting for an answer…"; return }
+    s.detail = ""
+    if std.os.target() is .MacOs {
+        s.rows.push(Row { id: "apple", title: "Apple Intelligence", subtitle: "On this Mac", group: "Local", icon: "sparkles", actions: ["Ask Locally"] })
+    }
+    s.rows.push(Row { id: "ollama", title: "Ollama", subtitle: "Local server", group: "Local", icon: "chat-bot", actions: ["Ask Locally"] })
+    s.rows.push(Row { id: "openai", title: "OpenAI", subtitle: "Requires your API key", group: "Cloud", icon: "globe", actions: ["Send Question…"] })
+    s.rows.push(Row { id: "anthropic", title: "Anthropic", subtitle: "Requires your API key", group: "Cloud", icon: "globe", actions: ["Send Question…"] })
+}
+
+priv fn ask_action(mut s: State, row: Row, label: str) needs { Native } {
+    if row.id == "answer" {
+        if label == "Save as Note" {
+            let content = "${s.query}\n\n${s.answer}"
+            edit_note(mut s, "", content)
+        } else if label == "Copy Answer" {
+            if Native.copy(s.answer) == 1 { s.hide = s.hotkey }
+        } else { navigate(mut s, .Ask) }
+        return
+    }
+    if s.query.trim().is_empty() { s.notice = "Type your question first"; return }
+    if row.group == "Cloud" && Native.confirm("Send this question to ${row.title}?", "Only your typed question is sent. Your provider may charge for the request.", "Send Question", 0) == 0 { return }
+    s.asking = true
+    s.ask_id += 1
+    s.outbox.push("{\"op\":\"ask\",\"seq\":${s.ask_id},\"provider\":${std.json.encode(row.id)},\"prompt\":${std.json.encode(s.query)}}")
+    ask_rows(mut s)
+}

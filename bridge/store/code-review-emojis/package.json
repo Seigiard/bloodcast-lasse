@@ -1,0 +1,23 @@
+{
+  "name": "code-review-emojis",
+  "title": "Code Review Emoji Guide",
+  "description": "Find a code review emoji by what you want to say.",
+  "icon": "command-icon.png",
+  "author": "russellyeo",
+  "contributors": [
+    "muhammadrizo"
+  ],
+  "license": "MIT",
+  "categories": [
+    "Documentation",
+    "Developer Tools"
+  ],
+  "commands": [
+    {
+      "name": "index",
+      "title": "Show Review Emoji",
+      "description": "Find a code review emoji by what you want to say.",
+      "mode": "view"
+    }
+  ]
+}

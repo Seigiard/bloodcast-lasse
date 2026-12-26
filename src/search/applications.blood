@@ -1,0 +1,79 @@
+namespace bloodcast
+
+priv fn desktop_entry(path: str, text: str) -> Option<Row> {
+    let active = false
+    let title = ""
+    let icon = ""
+    let keywords = ""
+    let app = false
+    for line in text.lines() {
+        if line.starts_with("[") { active = line == "[Desktop Entry]" }
+        if !active { continue }
+        if line == "Hidden=true" || line == "NoDisplay=true" { return .None }
+        if line == "Type=Application" { app = true }
+        if line.starts_with("Name=") { title = line[5..line.len()].clone() }
+        if line.starts_with("Icon=") { icon = line[5..line.len()].clone() }
+        if line.starts_with("Keywords=") { keywords = line[9..line.len()].clone() }
+    }
+    if !app || title.is_empty() { return .None }
+    .Some(Row { id: path.clone(), title, kind: .App, icon, keywords })
+}
+
+priv fn scan(mut rows: Vec<Row>, dir: str, suffix: str, depth: u64) needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(dir) catch { std.sys.IoError { .. } => return }
+    for entry in entries {
+        if entry.name.starts_with(".") { continue }
+        let path = std.path.join(dir, entry.name)
+        if std.text.lower(entry.name).ends_with(suffix) {
+            if suffix == ".desktop" {
+                let text = std.sys.Fs.read_text(path) catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }
+                if desktop_entry(path, text) is .Some(row) { rows.push(row) }
+            } else {
+                let title = entry.name[0..entry.name.len() - suffix.len()].clone()
+                if title != "Bloodcast" { rows.push(Row { id: path, title, kind: .App }) }
+            }
+        } else if entry.kind is .Dir && depth > 0 {
+            scan(mut rows, path, suffix, depth - 1)
+        }
+    }
+}
+
+priv fn applications(home: str) -> Vec<Row> needs { std.sys.Fs, std.sys.Env } {
+    let apps: Vec<Row> = []
+    match std.os.target() {
+        .MacOs => {
+            apps.push(Row { id: "/System/Library/CoreServices/Finder.app", title: "Finder", kind: .App })
+            for dir in ["$home/Applications", "/Applications", "/System/Applications", "/System/Library/CoreServices/Applications"] {
+                scan(mut apps, dir, ".app", 1)
+            }
+        }
+        .Windows => {
+            for key in ["APPDATA", "ProgramData"] {
+                if std.sys.Env.var(key) is .Some(base) {
+                    scan(mut apps, std.path.join(base, "Microsoft\\Windows\\Start Menu\\Programs"), ".lnk", 4)
+                }
+            }
+        }
+        .Linux => {
+            for dir in ["$home/.local/share/applications", "/usr/local/share/applications", "/usr/share/applications", "/var/lib/flatpak/exports/share/applications", "/var/lib/snapd/desktop/applications"] {
+                scan(mut apps, dir, ".desktop", 0)
+            }
+        }
+        .Wasm => {}
+    }
+    let preferred: Vec<str> = ["Finder", "Safari", "Google Chrome", "Firefox", "Ghostty", "Terminal", "Visual Studio Code", "File Manager", "Mail", "Messages", "Notepad", "Calculator"]
+    for row in mut apps { row.priority = position(preferred, row.title) }
+    apps.sort_by { a, b =>
+        if a.priority == b.priority { a.title.cmp(b.title) } else { b.priority.cmp(a.priority) }
+    }
+    let seen: Set<str> = Set.new()
+    let result = builtins()
+    for row in window_rows() { result.push(row.clone()) }
+    for row in apps {
+        if !seen.contains(row.title) {
+            seen.insert(row.title.clone())
+            result.push(row.clone())
+        }
+    }
+    result
+}

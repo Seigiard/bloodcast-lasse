@@ -1,0 +1,58 @@
+{
+  "name": "base64",
+  "title": "Base64",
+  "description": "Encode and decode text or clipboard contents.",
+  "icon": "command-icon.png",
+  "author": "DanielSinclair",
+  "contributors": [
+    "stelo",
+    "sammarks",
+    "ridemountainpig",
+    "luisafk"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "index",
+      "title": "Base64",
+      "description": "Encode / decode Base64",
+      "mode": "view"
+    },
+    {
+      "name": "encode",
+      "title": "Base64 Encode",
+      "description": "Overwrite the clipboard contents with an encoded string",
+      "mode": "no-view"
+    },
+    {
+      "name": "decode",
+      "title": "Base64 Decode",
+      "description": "Overwrite the clipboard contents with a decoded string",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "defaultAction",
+      "description": "The default action to take when encoding / decoding a Base64 string.",
+      "type": "dropdown",
+      "required": false,
+      "title": "Default Action",
+      "default": "copyToClipboard",
+      "data": [
+        {
+          "value": "copyToClipboard",
+          "title": "Copy to Clipboard"
+        },
+        {
+          "value": "pasteInApp",
+          "title": "Paste in App"
+        },
+        {
+          "value": "openInBrowser",
+          "title": "Open in Browser"
+        }
+      ]
+    }
+  ]
+}

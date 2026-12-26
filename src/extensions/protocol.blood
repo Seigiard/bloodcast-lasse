@@ -1,0 +1,141 @@
+namespace bloodcast
+
+@derive(std.Json)
+priv struct Item {
+    @std.Json(default: true) id: str
+    @std.Json(default: true) title: str
+    @std.Json(default: true) subtitle: str
+    @std.Json(default: true) icon: str
+    @std.Json(default: true) actions: Vec<str>
+    @std.Json(default: true) fields: Vec<Argument>
+    @std.Json(default: true) author: str
+    @std.Json(default: true) source: str
+    @std.Json(default: true) installed: bool
+    @std.Json(default: true) managed: bool
+    @std.Json(default: true) remote: bool
+    @std.Json(default: true) available: bool
+    @std.Json(default: true) avatar: str
+    @std.Json(default: true) downloads: str
+    @std.Json(default: true) categories: Vec<str>
+    @std.Json(default: true) platforms: Vec<str>
+    @std.Json(rename: "storeUrl", default: true) store_url: str
+    @std.Json(default: true) commands: Vec<str>
+}
+
+@derive(std.Json)
+priv struct Reply {
+    @std.Json(default: true) payload: str
+    @std.Json(default: true) text: str
+    @std.Json(default: true) seq: u64
+    @std.Json(default: true) grid: bool
+    @std.Json(default: true) loading: bool
+    @std.Json(default: true) columns: u64
+    @std.Json(default: true) input: str
+    @std.Json(default: true) depth: u64
+    @std.Json(default: true) topic: str
+    @std.Json(default: true) items: Vec<Item>
+    @std.Json(default: true) detail: str
+    @std.Json(default: true) placeholder: str
+    @std.Json(default: true) message: str
+    @std.Json(default: true) error: str
+    @std.Json(default: true) done: bool
+    @std.Json(default: true) more: bool
+    @std.Json(default: true) installed: bool
+    @std.Json(default: true) id: str
+}
+
+priv fn request_list(mut s: State) {
+    s.listing = true
+    s.outbox.push("{\"op\":\"list\"}")
+}
+
+priv fn receive(mut s: State, line: str) {
+    s.changed = true
+    let response = std.json.decode<Reply>(line) catch { std.json.Bad { .. } => {
+        s.listing = false
+        s.store_busy = false
+        s.market_busy = false
+        s.plugin_loading = false
+        s.notice = "Unexpected extension response"
+        return
+    } }
+    if response.topic == "market" || response.topic == "artwork" || response.topic == "release" {
+        market_response(mut s, response)
+        return
+    }
+    if response.topic == "store" {
+        s.store_busy = false
+        s.products = response.items.clone()
+        if s.page == .Store || s.page == .Product {
+            if !response.error.is_empty() { s.notice = response.error.clone() }
+            else if !response.message.is_empty() { s.notice = response.message.clone() }
+            refresh_store(mut s)
+        }
+        if !s.listing { request_list(mut s) }
+        return
+    }
+    if response.topic.starts_with("vault-") { vault_response(mut s, response); return }
+    if response.topic == "ocr" {
+        s.ocr_busy = false
+        if s.page == .Clipboard && s.settings.history {
+            if !response.text.is_empty() {
+                s.rows = [Row { id: response.text.clone(), title: "Recognized Text", preview: response.text.clone(), kind: .Copy, icon: "scan" }]
+                s.selected = 0
+                s.notice = "Recognized Text"
+            } else { s.notice = response.error.clone() }
+        }
+        return
+    }
+    if response.topic == "rates" {
+        s.rates_busy = false
+        s.reload_rates = response.error.is_empty()
+        s.notice = if s.reload_rates { response.message.clone() } else { response.error.clone() }
+        return
+    }
+    if response.topic == "answer" {
+        if s.page == .Ask && s.asking && response.seq == s.ask_id {
+            s.asking = false
+            s.answer = response.text.clone()
+            s.notice = response.error.clone()
+            refresh(mut s)
+        }
+        return
+    }
+    if s.listing && !response.done {
+        s.listing = false
+        s.catalog.retain { row => row.kind != .Extension }
+        for item in response.items {
+            s.catalog.push(Row {
+                id: item.id.clone(), title: item.title.clone(), subtitle: item.subtitle.clone()
+                kind: .Extension, icon: item.icon.clone(), keywords: item.subtitle.clone(), fields: item.fields.clone()
+            })
+        }
+        if s.page == .Home || s.page == .Extensions || s.page == .Product { refresh(mut s) }
+        if !response.error.is_empty() { s.notice = response.error.clone() }
+        return
+    }
+    if s.page != .Plugin { return }
+    if response.topic == "paste" { s.paste_pending = response.text.clone(); return }
+    if response.topic == "auth-open" { s.auth = true; return }
+    if response.topic == "auth-close" { s.auth = false; return }
+    if response.done {
+        s.plugin = ""
+        navigate(mut s, .Home)
+    } else {
+        s.rows.clear()
+        s.selected = 0
+        if response.depth != s.depth { s.query = response.input.clone() }
+        s.depth = response.depth
+        s.plugin_loading = response.loading && response.error.is_empty()
+        s.columns = if response.grid { if response.columns >= 2 && response.columns <= 8 { response.columns } else { 4 } } else { 0 }
+        s.detail = response.detail.clone()
+        s.placeholder = response.placeholder.clone()
+        for item in response.items {
+            s.rows.push(Row {
+                id: item.id.clone(), title: item.title.clone(), subtitle: item.subtitle.clone()
+                kind: .Result, icon: item.icon.clone(), actions: item.actions.clone()
+            })
+        }
+    }
+    s.notice = if !response.error.is_empty() { response.error.clone() } else { response.message.clone() }
+}

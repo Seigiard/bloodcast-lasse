@@ -1,0 +1,20 @@
+{
+  "name": "climbing-grade-converter",
+  "title": "Climbing Grade Converter",
+  "description": "Convert bouldering grades between Fontainebleau and the V-scale.",
+  "icon": "extension-icon.png",
+  "author": "mrtartuf0",
+  "license": "MIT",
+  "categories": [
+    "Data",
+    "Other"
+  ],
+  "commands": [
+    {
+      "name": "index",
+      "title": "Climbing Grade Converter",
+      "description": "Convert bouldering grades between Fontainebleau and the V-scale.",
+      "mode": "view"
+    }
+  ]
+}

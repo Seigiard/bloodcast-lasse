@@ -1,0 +1,53 @@
+{
+  "name": "thermoconvert",
+  "title": "ThermoConvert",
+  "description": "Convert between Celsius, Fahrenheit, Kelvin, Rankine and Réaumur.",
+  "icon": "extension-icon.png",
+  "author": "kud",
+  "license": "MIT",
+  "categories": [
+    "Developer Tools",
+    "Productivity"
+  ],
+  "commands": [
+    {
+      "name": "convert",
+      "title": "Convert Temperature",
+      "subtitle": "Between All Units",
+      "description": "Convert between Celsius, Fahrenheit, Kelvin, Rankine and Réaumur.",
+      "mode": "view",
+      "preferences": [
+        {
+          "name": "defaultUnit",
+          "type": "dropdown",
+          "required": false,
+          "title": "Default Temperature Unit",
+          "description": "The default unit to convert from",
+          "default": "celsius",
+          "data": [
+            {
+              "title": "Celsius (°C)",
+              "value": "celsius"
+            },
+            {
+              "title": "Fahrenheit (°F)",
+              "value": "fahrenheit"
+            },
+            {
+              "title": "Kelvin (K)",
+              "value": "kelvin"
+            },
+            {
+              "title": "Rankine (°R)",
+              "value": "rankine"
+            },
+            {
+              "title": "Réaumur (°Ré)",
+              "value": "reaumur"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

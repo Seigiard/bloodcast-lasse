@@ -1,0 +1,44 @@
+namespace bloodcast
+
+priv fn run() -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio } {
+    let home = std.sys.Env.var("HOME") ?? (std.sys.Env.var("USERPROFILE") ?? "")
+    if home.is_empty() { return 1 }
+    let args = std.os.args()
+    if args.len() == 1 && args[0] == "--search-worker" { return file_worker(home) }
+    if !args.is_empty() {
+        std.sys.Stdio.write_err_bytes("Usage: bloodcast\n") catch { std.sys.IoError { .. } => return 1 }
+        return 2
+    }
+    let data = std.sys.Env.var("BLOODCAST_HOME") ?? std.path.join(home, ".bloodcast")
+    let exe = std.sys.Process.self_path() catch { std.sys.IoError { .. } => return 1 }
+    let assets = std.sys.Env.var("BLOODCAST_ASSETS") ?? (std.path.parent(exe) ?? ".")
+    if assets.ends_with(".app/Contents/MacOS") { assets = "$assets/../Resources" }
+    std.sys.Fs.make_dir_all(std.path.join(data, "extensions")) catch { std.sys.IoError { .. } => return 1 }
+    let prefs = std.sys.Fs.read_text(std.path.join(data, "settings.json")) ?? ""
+    let settings = std.json.decode<Settings>(prefs) ?? Settings {}
+    let s = State { home, data, assets, settings, catalog: applications(home) }
+    s.bridge = std.sys.Fs.exists(std.path.join(s.assets, "bridge/host.cjs")) ?? false
+    discover(mut s)
+    refresh(mut s)
+    let flags = Native.open()
+    if flags == 0 {
+        std.sys.Stdio.write_err_bytes("Bloodcast couldn’t open a native window.\n") catch { std.sys.IoError { .. } => return 2 }
+        return 2
+    }
+    defer Native.close()
+    s.hotkey = (flags & 2) != 0
+    s.capabilities = flags
+    s.rates = load_rates(s.data)
+    read_shortcuts(mut s)
+    refresh(mut s)
+    restore_keys(mut s)
+    if (flags & 8) != 0 { s.notice = "Shortcut: Ctrl + Alt + Space" }
+    if !s.hotkey { s.notice = "No global shortcut" }
+    std.sys.Process.ignore_sigpipe()
+    event_loop(mut s)
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Native } { run() }
+}

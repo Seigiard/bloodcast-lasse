@@ -1,0 +1,142 @@
+{
+  "base64": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "9599008eb1aed6253783027e17bfdd49cd9bbdc13d01dd0081fc112c947f7aa0",
+    "package.json": "217db035672484bd55f2e4f9a8ff9efb7ca280ba45fdf304d779c7297e31102c",
+    "src/decode.tsx": "24775ab84974a5b0cb74cc713c59f9e61442b2eac7071321db50806b8aebb404",
+    "src/encode.tsx": "4b9ec172454348cf5cd7e3c59e35124ec5fbeda340553db785e3887d9ad53d22",
+    "src/index.tsx": "c0b91f10ce7206f45a2c6bf033859baef9503e88b2503053fed4f49c8a45ba73",
+    "src/util/codec.ts": "1231b1b14f5f27a41d192970fa816b676c32f276c78e8aa5e76317c4e1387322",
+    "src/util/index.ts": "3ad50cd967b69374e759e7511d19e1f0f1ba093c46cf383b07beb6aac69e4528"
+  },
+  "climbing-grade-converter": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/extension-icon.png": "a5f844ab8d64467284b011458439fcf9d7ac4f448d0a97b63d37d6816f7bbd56",
+    "package.json": "3200685606139ac9926a3ad235292bee405c8f3545945a6bebe7fdf736d517e6",
+    "src/converter.ts": "b64190e408a9b2058c48a5c22b5657b7e99fe46fb7946ed1aa208dac964ff916",
+    "src/index.tsx": "f5cd86398713428ee8de2c72bc11d9ff3116ec917fc4566bf7a2cb5830326a89"
+  },
+  "code-review-emojis": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "5628456a44d9ce0de16bcb9380a944117282b07631df935155b10123e266844c",
+    "package.json": "b6344eee9891bd02859e5d2505f3f7e2975cab970dd8a440d600024497d24976",
+    "src/index.tsx": "6492f4113b37ab52281998fcae140b8e3a30a533bc5455d88326dc75a261b926"
+  },
+  "decimal-2-time": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "82bb33b5d1ff12e3647b72b431d538a7072f87da97e67c06f70d2a87a76c24f8",
+    "package.json": "debf6c8ef1c0f9127dab45923076ea388d114c7b36b0b8d83b7528d585f1ab42",
+    "src/dectime.tsx": "26bb3f22cb1ec4db98d86552041019a1d10b49f2084c8f23e16c5c0eda5d8a63"
+  },
+  "dice-and-coin": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/dice.png": "1ae323d504f9d821a2caf528cccbbbe307b7042bc4b51aa2c0e485d9a63f3af6",
+    "assets/toss.png": "818f9db7dec0dff708d462bd0a86babe356c65554ead0ccb17dc462b7deddd38",
+    "package.json": "0e4e9bde4fef5accb86ccdd863e0ae68b202d07edbf17e76083eba05ba113424",
+    "src/throw-dice.tsx": "6164f2e0f8dab934ae57f22fa197231f224b76c8210d82303c4ca8b1fcc89d6d",
+    "src/toss-coin.tsx": "955655913a892d9fea82bf1387c453daa38a0ee8874c2812f13c54a1310384f3"
+  },
+  "http-status-codes": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "a82a654b6667ae1fd5b954c888a905d62b4424e5eb2924f39609bc15e60c749e",
+    "package.json": "ca34d1e9016f2af51d6327aa363a88c3127aa1d2f455c1b2bce93e1ba43b1bfb",
+    "src/index.tsx": "a85c41cb7747b3ed5f656ad12cd3ae7c3287b04d2f6130e1c5a7fbf944d30381",
+    "src/types.ts": "16a60d7a013a61699858bf910dbb2f89b2562a1113d548331af8b035f652bb8a",
+    "src/utils.ts": "78254a363902547200a0f86c9b228fbb85245da3f253e821f8384bf7493b4fe1"
+  },
+  "json-format": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "35308e83e581780fdb3057ae15f927138d19dee228ea9c6c0ef0c05a11b574b9",
+    "package.json": "e4b3621e8f975a5b78e7c2cfc56a3797c1413f35efe0f3022dd6ae437f868a8f",
+    "src/formatClipboard.tsx": "07bf92aa4c2e6b37364ee4b545c715e8ca58e377b3cd49b77ed9e7abd3430948",
+    "src/utils.ts": "2c8a8388d7eee4c784fb95c13f782963c458c7c64bbc43b32c5108aab8f1af34"
+  },
+  "list-randomizer": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "ab427c2068925916dcd686e0ad194e154bc9812274834247076ec7c18f83e5ac",
+    "package.json": "993700728c22177742b8dd449ca5f215e78dfa8b481b64eb2e71c0bafaf37da3",
+    "src/index.tsx": "cf42ee8652fc1ce8a6a9ce4771317b33aeabc7fe9564d1974904ffb3a2a883ab"
+  },
+  "number-formatter": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "LICENSE.extension": "6cc6b1a78eb9f353c958c38b5538dce404012600d99e5556723713d6dc936fd1",
+    "assets/icon.png": "0b25b2b8b631e6b3f0570ccf002f3b502138aa4f0ca631ccfcb12b890eab5ea8",
+    "package.json": "700facc94424a7b412f914e71381375590ad575e4d97e9bd8bb8fcffcab29311",
+    "src/format-number.tsx": "460626f189a0e81fa4af6914c9413eb7a4f9ffe62de58d58e3c2e91d3443862c",
+    "src/number-format.ts": "5497a083f804f5ad190998c764feb74ca554c16eaf9f394572fdf96717d82208"
+  },
+  "percentage-calculator": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/logo_resized.png": "da835f566980f789a42574644b1fc34468ef99d8c7dc7b140b71a4b15741ff03",
+    "package.json": "b02f0703ad22e0c1fe383b4a954b3fda6b23cc1d4c86277ab2dcd97d71490f77",
+    "src/percentage-calculator.tsx": "703ba79cc44c9c6ff8c7180bba34d86bff9a6578ec9a7a9c1ba93b5fc7b5a18b"
+  },
+  "playback-duration-calculator": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/icon.png": "6f4b1cbc25fe2f2e4309f2fea0c79c49ce8d77419db1367f9217190763716b69",
+    "package.json": "42aa389a4dedbc74c76180156580b1af67fc8b947787dc03e55e2be88df8d71a",
+    "src/quick-calculate-duration.tsx": "6d498d356c97deb9578a38d59f09c1ded9c1a80a3e6b4d5f024de4a9e86b4efe"
+  },
+  "px-to-rem-converter": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/icon.png": "b09a58911d0776a52b2edaf69453423af05d1dc3610c9d5e9581a4b4cdea9b65",
+    "package.json": "35d54fe9a75c20fa004937ac91d55f8bfdea888b5ac351a0f48f6895b13bec1e",
+    "src/index.tsx": "a59d08d74b3ecc8584af8e41d54769df10bf42c64f691d4af1ffe74cd6c81da0"
+  },
+  "random-color": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/icon.png": "d27769fa99f49e2aa96c4a8cbbf0d63906c61d034c6529d64c68ff2550d864bb",
+    "package.json": "1cf3a6727bc770214d520b189cb937abd5d4c36332e321d3041b87a8e2f648b4",
+    "src/random-color.tsx": "16b36b387ff2e2d94251d24abdb027ba762927e948ad430e6955ee6c2feecca0",
+    "src/utils.tsx": "a24d34274c80df4635da8f16b7de2bd053f82ba4f3b4c7fe04b0f22422d833ab"
+  },
+  "reading-time": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "a53f97e9119cbb17356cd8ca8f9a10cac9ae2510480b2fc7a6ba15da85293cfb",
+    "package.json": "eefbe3eb6be9f81d0f6b9cba1dc93b670fbad550a45628722abba4ffe2164424",
+    "src/clipboard-reading-time.tsx": "cbc34aa978e2043930624097db16531a22bc283cfe49145e652b7266b4603728"
+  },
+  "strftime-cheatsheet": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/extension-icon.png": "d74a0e91b8fec5d83edf3748981e6e13d11e516dc1046a257079b31a3221f4ba",
+    "package.json": "3dc46c37a39b807a31af91f8adbb749c3a2e2f46e5a46f53fc33f27ebd221f44",
+    "src/search-format-codes.tsx": "a3cb33c4430d9b90edc9073be28beb0c12a9349bba49208b57d0a1c86bcb4653"
+  },
+  "thermo-convert": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/extension-icon.png": "298143e17a810a7582d8ca63911a28853f4a854350f86adeb4a5283df7519413",
+    "package.json": "96b03da898a6dad216e58b14615b1063cc2d67f9b696ee041c1f89556155e78a",
+    "src/convert.tsx": "3d7c3690a05438d4785245175b38609698b9e667e335cc79c1c2341594197941",
+    "src/utils/convert.ts": "b22e45ecddec372a23fd64fe4415216826f0bd7fa137c2398230ba8bbca42d1a"
+  },
+  "tip-calculator": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "01e4138612240f5165b7ab47010d5bed0a95fcd8fddca0ca2fe995a72ec35dea",
+    "package.json": "0d9ad9c0d64e3a3dad01d8fecacf72c2c3b8b4a1ac050d365e07a9d6f412362d",
+    "src/calculate-tip.tsx": "b14bf5f05bccb0fe4fd26cd22836282378cb4439b9002bfea9ee128963190712"
+  },
+  "unix-timestamp": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "c6231387367932bd5aee1292df889f698746bc81ea7ae00c4f3f39555fc69a68",
+    "package.json": "f78581174b65a6bc4a655e94e79da474312de7235f87c0b5bdd50b9bf535a7e3",
+    "src/current-timestamp.tsx": "b4802e884a5c36dca3d20afee5c5c8cd28db5382f70ad25c169ef9c88ee3831c",
+    "src/utils.ts": "933a68330c90666286ee2e348ab831033518c185d38515eee78d5c3ba27e40f4"
+  },
+  "url-tools": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "1eadff4cdd3bc5118bb590db5c531e01f8d4830a611a597f5b7739a151e33ed3",
+    "package.json": "7ad955233239f4babab9c1a2845d78f65f5b7665aaaaf1f3ae34f0d77c6baefc",
+    "src/decode.tsx": "c156d993225e8cf7e96f7a112536ff39a07b5f5cfa9995b4e07a712436db9e94",
+    "src/encode.tsx": "cb16e58b442bfb66c953bd39c50b9d68bf487fbbcc393ccae5cdf541ee495cd2",
+    "src/util/clipboard.ts": "2989b7c048b5a67facaaa74bd622fe8617360caff47aacd0fc01ffcf17a2e191"
+  },
+  "uuid-generator": {
+    "LICENSE": "7f727f8b20cdd0e65f84e70b9cac2fce337dcecee4dc88955eb012ea27f02755",
+    "assets/command-icon.png": "812048186b275194ea12bea99a08df91f21f0d9550bdbd7548535da1a7ae6909",
+    "package.json": "4d60a4a4b0a1b8b245b0871e6d631637320448856aaab7f2d67ae59c189fc76d",
+    "src/generate.tsx": "4ac82fa10766c778f8baf7b381ddfdd0714c1f289647a267a23273fe19efe81b",
+    "src/utils/uuidUtils.ts": "8b0e1a54faf86027417ef8b63c661c42d5cf2d8807295bd79ea886403cc93a36",
+    "src/uuidHistory.ts": "7a667b6311262b2c64c36b684df6648c9ab343687ce379ab51e5397e87ab77a0",
+    "src/viewHistory.tsx": "9259fa51b87af09cbdc6f4ee0b9c547ec8e0bebb957216ebf9daab80bcb4891b"
+  }
+}

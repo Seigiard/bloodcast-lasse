@@ -1,0 +1,40 @@
+{
+  "name": "unix-timestamp",
+  "title": "Unix Timestamp",
+  "description": "Copy the current Unix time in seconds or milliseconds.",
+  "icon": "command-icon.png",
+  "author": "destiner",
+  "contributors": [
+    "maathis",
+    "sebdanielsson"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "current-timestamp",
+      "title": "Get Current Timestamp",
+      "description": "Saves current timestamp to the clipboard",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "format",
+      "type": "dropdown",
+      "required": false,
+      "title": "Format",
+      "description": "Format of the timestamp",
+      "default": "seconds",
+      "data": [
+        {
+          "title": "Seconds",
+          "value": "seconds"
+        },
+        {
+          "title": "Milliseconds",
+          "value": "milliseconds"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+#import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
+#import <QuartzCore/QuartzCore.h>
+#import <ApplicationServices/ApplicationServices.h>
+#import <ImageIO/ImageIO.h>
+
+static const CGFloat panelWidth = 750, panelHeight = 475;
+
+@interface HoverButton : NSButton
+@property(nonatomic) BOOL hovering;
+@property CGFloat restingShade;
+@end
+
+@interface Panel : NSPanel
+@end
+
+@interface Preferences : NSWindow
+@property NSButton *save;
+@end
+
+@interface Highlight : NSTableRowView
+- (void)enableHover;
+@property CALayer *hover;
+@property(nonatomic) BOOL hovering;
+@end
+
+@interface Results : NSTableView
+@property(weak) Highlight *hovered;
+@end
+
+@interface Controller : NSObject <NSWindowDelegate, NSApplicationDelegate, NSTextFieldDelegate, NSTableViewDelegate, NSTableViewDataSource>
+@property Panel *window;
+@property Preferences *preferences;
+@property Preferences *editor, *welcome;
+@property NSTextView *note;
+@property NSSwitch *history;
+@property NSPopUpButton *appearancePicker;
+@property BOOL accepted;
+@property uint32_t layout;
+@property NSView *preview;
+@property NSImageView *thumbnail;
+@property NSScrollView *tiles;
+@property NSUInteger columns;
+@property NSTextField *heading, *info;
+@property NSTextView *reading;
+@property NSView *body;
+@property NSTextField *field, *status;
+@property NSButton *primary, *actions, *back, *filter, *platform;
+@property NSImageView *mark;
+@property NSBox *footerDivider;
+@property NSVisualEffectView *contextChip, *actionChip;
+@property NSMutableDictionary<NSNumber *, NSString *> *avatars;
+@property Results *table;
+@property NSScrollView *scroll, *detail;
+@property NSView *skeleton;
+@property NSTextView *text;
+@property NSMutableArray *rows, *nextRows;
+@property NSMutableArray<NSNumber *> *positions;
+@property NSCache *icons;
+@property NSMenu *menu;
+@property BOOL updating, glass, shown;
+@property uint32_t depth;
+@property NSInteger direction;
+@property NSRunningApplication *previous;
+@property NSMutableArray *events;
+@property NSMutableArray<NSArray *> *targets;
+@property BOOL confirming;
+- (void)button:(id)sender;
+- (void)showMenuFrom:(NSButton *)button;
+- (void)material:(BOOL)glass;
+@end
+
+API_AVAILABLE(macos(26.0))
+@interface GlassMenu : NSPanel
+- (void)present:(NSMenu *)menu from:(NSButton *)anchor;
+@end
+
+extern Controller *app;
+NSString *str(const uint8_t *p, size_t n);
+void emit(uint32_t code);
+BOOL reduceMotion(void);
+void arrive(NSView *view, CGFloat dx, CGFloat dy, CFTimeInterval duration);
+void shade(NSView *view, CALayer *layer, CGFloat strength);
+void trackRow(NSEvent *event);
+NSTextField *label(NSString *value, NSRect frame, CGFloat size, NSFontWeight weight, NSColor *color);
+NSImage *glyph(NSString *name, CGFloat size);
+NSColor *subdued(void);
+NSAttributedString *attachment(NSImage *image, CGFloat offset);
+NSMutableAttributedString *caption(NSString *name, BOOL muted);
+NSAttributedString *footerTitle(NSString *title, NSArray<NSString *> *keys);
+NSImage *icon(NSString *path, uint32_t rgb);
+NSImage *avatar(NSString *path);
+void showSkeleton(BOOL loading);

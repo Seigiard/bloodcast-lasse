@@ -1,0 +1,98 @@
+{
+  "name": "number-formatter",
+  "description": "Format numbers in grouped, compact and scientific notation.",
+  "author": "dydent",
+  "license": "MIT",
+  "icon": "icon.png",
+  "title": "Number Formatter",
+  "commands": [
+    {
+      "name": "format-number",
+      "title": "Format Number",
+      "description": "Make large and small numbers easier to read.",
+      "mode": "view",
+      "preferences": [
+        {
+          "name": "locale",
+          "title": "Number Locale",
+          "description": "Locale used to interpret and format numbers.",
+          "type": "dropdown",
+          "required": true,
+          "default": "system",
+          "data": [
+            {
+              "title": "System Default",
+              "value": "system"
+            },
+            {
+              "title": "English (United States)",
+              "value": "en-US"
+            },
+            {
+              "title": "English (United Kingdom)",
+              "value": "en-GB"
+            },
+            {
+              "title": "German (Germany)",
+              "value": "de-DE"
+            },
+            {
+              "title": "German (Switzerland)",
+              "value": "de-CH"
+            },
+            {
+              "title": "French (France)",
+              "value": "fr-FR"
+            },
+            {
+              "title": "Italian (Italy)",
+              "value": "it-IT"
+            },
+            {
+              "title": "Spanish (Spain)",
+              "value": "es-ES"
+            }
+          ]
+        },
+        {
+          "name": "decimalDetail",
+          "title": "Decimal Detail",
+          "description": "Maximum decimal detail to show without adding trailing zeros.",
+          "type": "dropdown",
+          "required": true,
+          "default": "2",
+          "data": [
+            {
+              "title": "0",
+              "value": "0"
+            },
+            {
+              "title": "1",
+              "value": "1"
+            },
+            {
+              "title": "2",
+              "value": "2"
+            },
+            {
+              "title": "3",
+              "value": "3"
+            },
+            {
+              "title": "4",
+              "value": "4"
+            },
+            {
+              "title": "5",
+              "value": "5"
+            },
+            {
+              "title": "6",
+              "value": "6"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

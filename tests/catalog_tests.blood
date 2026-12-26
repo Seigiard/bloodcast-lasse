@@ -1,0 +1,25 @@
+namespace bloodcast
+
+test "favorites lead suggestions but not exact matches" {
+    let catalog = builtins()
+    let settings = Settings { favorites: ["clipboard"] }
+    assert rank(catalog, "", settings, true)[0].id == "clipboard"
+    assert rank(catalog, "Calculator", settings, true)[0].id == "calculator"
+    assert rank(catalog, "clph", settings, true)[0].id == "clipboard"
+    assert rank(catalog, "10+2", settings, true)[0].title == "12"
+    assert score("Sønderborg", "sø") > 0
+}
+
+test "desktop actions cannot overwrite the main app name" {
+    let text = "[Desktop Entry]\nType=Application\nName=Editor\nIcon=edit\n[Desktop Action New]\nName=New"
+    assert desktop_entry("a", text) is .Some(r) && r.title == "Editor"
+    assert desktop_entry("a", "[Desktop Entry]\nNoDisplay=true\nName=Hide\nType=Application") is .None
+}
+
+test "recent items deduplicate and evict the oldest" {
+    let ids: Vec<str> = ["a", "b"]
+    remember(mut ids, "b", 2)
+    assert ids == ["b", "a"]
+    remember(mut ids, "c", 2)
+    assert ids == ["c", "b"]
+}

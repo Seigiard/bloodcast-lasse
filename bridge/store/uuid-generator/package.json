@@ -1,0 +1,68 @@
+{
+  "name": "uuid-generator",
+  "title": "UUID Generator",
+  "description": "Generate UUIDs (v4) and browse local history.",
+  "icon": "command-icon.png",
+  "author": "jmaeso",
+  "contributors": [
+    "GastroGeek",
+    "pernielsentikaer",
+    "LunaticMuch",
+    "hmarr",
+    "harsh_khandelwal",
+    "lukas-runge",
+    "ridemountainpig"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "generate",
+      "title": "Generate UUIDs",
+      "description": "Copy generated UUIDs to the clipboard",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "numberOfUUIDsToGenerate",
+          "type": "text",
+          "placeholder": "1",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "viewHistory",
+      "title": "View History",
+      "description": "View the UUID history",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "upperCaseLetters",
+      "type": "checkbox",
+      "required": false,
+      "default": false,
+      "title": "Options",
+      "label": "Uppercase Letters",
+      "description": "Should letters be uppercased?"
+    },
+    {
+      "name": "defaultAction",
+      "description": "Set the default action",
+      "type": "dropdown",
+      "required": false,
+      "title": "Default Action",
+      "default": "copy",
+      "data": [
+        {
+          "title": "Copy",
+          "value": "copy"
+        },
+        {
+          "title": "Paste",
+          "value": "paste"
+        }
+      ]
+    }
+  ]
+}

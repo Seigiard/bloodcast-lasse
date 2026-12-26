@@ -1,0 +1,25 @@
+{
+  "name": "url-tools",
+  "title": "URL Tools",
+  "description": "URL-encode or decode the clipboard.",
+  "icon": "command-icon.png",
+  "author": "huzef44",
+  "contributors": [
+    "xmok"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "encode",
+      "title": "URL Encode",
+      "description": "Overwrite the clipboard contents with an URL encoded string",
+      "mode": "no-view"
+    },
+    {
+      "name": "decode",
+      "title": "URL Decode",
+      "description": "Overwrite the clipboard contents with a URL decoded string",
+      "mode": "no-view"
+    }
+  ]
+}

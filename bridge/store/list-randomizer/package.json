@@ -1,0 +1,19 @@
+{
+  "name": "list-randomizer",
+  "title": "List Randomizer",
+  "description": "Shuffle a comma-separated list and copy the result.",
+  "icon": "command-icon.png",
+  "author": "quuu",
+  "license": "MIT",
+  "categories": [
+    "Data"
+  ],
+  "commands": [
+    {
+      "name": "index",
+      "title": "Randomize List",
+      "description": "Shuffle a comma-separated list and copy the result.",
+      "mode": "view"
+    }
+  ]
+}

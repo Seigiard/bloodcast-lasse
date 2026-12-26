@@ -1,0 +1,151 @@
+namespace bloodcast
+
+priv fn navigation_depth(s: State) -> u32 {
+    match s.page {
+        .Home => 0
+        .Product => 2
+        .Files => 1 + s.visits.len().to_u32()
+        .Plugin => 1 + s.depth.to_u32()
+        .Arguments => 1 + s.field.to_u32()
+        _ => 1
+    }
+}
+
+priv fn loading_results(s: State) -> bool {
+    if !s.rows.is_empty() || !s.detail.is_empty() { return false }
+    match s.page {
+        .Store => s.market_busy || (s.store_busy && !show_live(s))
+        .Files => s.file_due != 0 || s.file_active
+        .Plugin => s.plugin_loading
+        .Extensions | .Home => s.listing
+        _ => false
+    }
+}
+
+priv fn render(s: State) needs { Native } {
+    let filter = filter_label(s)
+    Native.begin(flag(s.settings.light), flag(s.settings.glass), navigation_depth(s), s.query, placeholder(s), filter)
+    if s.page == .Plugin && s.columns > 0 {
+        Native.layout(3, "", "", "${s.columns}")
+    } else if s.page == .Store {
+        Native.layout(1, "", "", "${s.market_platform}")
+    } else if (s.page == .Clipboard || s.page == .Notes || s.page == .Product) && s.selected < s.rows.len() {
+        let row = s.rows[s.selected]
+        let heading = if row.kind == .Clip { row.subtitle.clone() } else { row.title.clone() }
+        if row.kind == .Note {
+            let end = row.preview.find("\n") ?? row.preview.len()
+            Native.layout(2, heading, row.preview[end..row.preview.len()].trim_start(), row.info)
+        } else { Native.layout(2, heading, row.preview, row.info) }
+        if row.kind == .Clip && row.subtitle == "Images" { preview_media(s, row.id) }
+    } else { Native.layout(0, "", "", "") }
+    let last = ""
+    for i in 0..s.rows.len() {
+        let row = s.rows[i]
+        let label = if !row.group.is_empty() { row.group.clone() } else if s.page == .Home { "Results" } else { page_name(s) }
+        let group = if label != last && s.columns == 0 { label.clone() } else { "" }
+        last = label
+        let icon = row.icon.clone()
+        let rgb: u32 = 0
+        if row.kind == .App || row.kind == .File || row.kind == .Folder {
+            if !(std.os.target() is .Linux) || row.kind != .App { icon = row.id.clone() }
+        } else if row.kind == .Target {
+            if icon.is_empty() { icon = "window"; rgb = tile_color(icon) }
+        } else if row.kind == .Extension || row.kind == .Result || row.kind == .Product {
+            if icon.is_empty() { icon = "layers"; rgb = tile_color(icon) }
+        } else { rgb = tile_color(icon) }
+        if rgb != 0 { icon = std.path.join(s.assets, "icons/$icon.png") }
+        let right = if (s.page == .Bindings || s.page == .Home) && !row.info.is_empty() { row.info.clone() } else { meta(row) }
+        Native.row(i.to_u32(), group, row.title, row.subtitle, right, icon, rgb)
+        if s.page == .Store { Native.accessory(i.to_u32(), row.avatar) }
+    }
+    let action = if s.selected < s.rows.len() { action_title(s.rows[s.selected]) } else { "" }
+    let loading = loading_results(s)
+    let status = if s.page == .Store && s.market_busy { "Searching Raycast…" } else if !s.notice.is_empty() { s.notice.clone() } else if loading { "Loading…" } else { page_name(s) }
+    let detail = s.detail.clone()
+    if !loading && detail.is_empty() && s.rows.is_empty() {
+        detail = if !s.notice.is_empty() { s.notice.clone() } else if s.page == .Calculator { "Try 128 × 1.25" } else if s.page == .Clipboard && s.query.is_empty() { "No copied text yet" } else { "No results" }
+    }
+    Native.end(s.selected.to_u32(), status, action, detail, flag(loading))
+}
+
+priv fn tile_color(icon: str) -> u32 {
+    match icon {
+        "folder" => 0x3698ed
+        "clipboard" => 0x9562df
+        "calculator" => 0xf19a39
+        "layers" => 0xf35668
+        "store" => 0xed4656
+        "monitor" | "window" | "maximize" => 0x398fdf
+        "sparkles" => 0xd0548e
+        "keyboard" | "key" => 0x678cbe
+        "notebook" | "note" | "pen" => 0xe49728
+        "pin" => 0xf15868
+        "command" => 0x547cde
+        "power" => 0xde5149
+        "globe" => 0x3289df
+        "rotate-cw" => 0x27a684
+        "moon" => 0x7173cf
+        _ => 0x81858e
+    }
+}
+
+priv fn page_name(s: State) -> str {
+    match s.page {
+        .Windows => "Window Management"
+        .Switcher => if s.filter == 1 { "Switch Applications" } else { "Switch Windows" }
+        .Snippets => "Snippets"
+        .Quicklinks => "Quicklinks"
+        .Substitute => s.placeholder.clone()
+        .Alias => "Set Alias"
+        .Hotkey => "Set Hotkey"
+        .Bindings => "Hotkeys and Aliases"
+        .Ask => "Ask AI"
+        .Notes => "Search Notes"
+        .Store => "Store"
+        .Product => "Extension"
+        .Home => "Bloodcast"
+        .Clipboard => "Clipboard History"
+        .Files => "Search Files"
+        .Extensions => "Extensions"
+        .Calculator => "Calculator"
+        .Arguments | .Plugin => s.plugin.clone()
+    }
+}
+
+priv fn placeholder(s: State) -> str {
+    match s.page {
+        .Hotkey => "Type a shortcut, e.g. Ctrl+Alt+N…"
+        .Alias => "Type a short alias…"
+        .Ask => "Ask a question…"
+        .Substitute => s.placeholder.clone()
+        .Store => "Search Store for Extensions…"
+        .Product => "Search Commands…"
+        .Notes => "Search Notes…"
+        .Clipboard => "Search Clipboard History…"
+        .Home => if s.filter == 1 { "Search Applications…" } else if s.filter == 2 { "Search Commands…" } else { "Search for apps and commands…" }
+        .Calculator => "Enter a calculation…"
+        .Files => if s.dir == s.home { "Search files and folders…" } else { "Search in ${std.path.file_name(s.dir) ?? s.dir.clone()}…" }
+        .Switcher => if s.filter == 1 { "Search running applications…" } else { "Search by window title or app…" }
+        .Arguments => s.fields[s.field].placeholder.clone()
+        .Plugin => if s.placeholder.is_empty() { "Search ${s.plugin}…" } else { s.placeholder.clone() }
+        _ => "Search ${page_name(s)}…"
+    }
+}
+
+priv fn meta(row: Row) -> str {
+    match row.kind {
+        .Note | .Clip => ""
+        .Product => row.info.clone()
+        .App => "Application"
+        .Target => row.info.clone()
+        .Snippet => "Snippet"
+        .Quicklink => "Quicklink"
+        .Web => "Quicklink"
+        .Extension => "Extension"
+        .Command => if row.subtitle.is_empty() { "Command" } else { "" }
+        .Folder => "Folder"
+        .File => "File"
+        .Copy => if row.icon == "calculator" { "Calculator" } else { "" }
+        .Result => ""
+    }
+}

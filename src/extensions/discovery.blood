@@ -1,0 +1,55 @@
+namespace bloodcast
+
+@derive(std.Json)
+priv struct Manifest {
+    title: str
+    icon: str = ""
+    commands: Vec<ManifestCommand>
+}
+
+@derive(std.Json)
+priv struct ManifestCommand {
+    name: str
+    title: str
+    mode: str
+    icon: str = ""
+    arguments: Vec<ManifestArg> = []
+}
+
+@derive(std.Json)
+priv struct ManifestArg {
+    name: str
+    @std.Json(rename: "type") kind: str
+    placeholder: str = ""
+    required: bool = false
+}
+
+priv fn discover(mut s: State) needs { std.sys.Fs } {
+    let path = std.path.join(s.data, "extensions")
+    let dirs = std.sys.Fs.list(path) ?? []
+    for dir in dirs {
+        if !(dir.kind is .Dir) || dir.name.starts_with(".") { continue }
+        let folder = std.path.join(path, dir.name)
+        let release = std.sys.Fs.exists(std.path.join(folder, ".bloodcast-release")) ?? false
+        let bytes = std.sys.Fs.read_regular_bounded(std.path.join(folder, "package.json"), 1000000) catch { std.sys.IoError { .. } => continue }
+        let manifest = std.json.decode_bytes<Manifest>(bytes.view_of()) catch { std.json.Bad { .. } => continue }
+        for cmd in manifest.commands {
+            if cmd.mode != "view" && cmd.mode != "no-view" { continue }
+            if cmd.name.is_empty() || cmd.name.contains("/") || cmd.name.contains("\\") || cmd.name.starts_with(".") { continue }
+            let exists = for suffix in [".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.jsx", "/index.js"] {
+                if (std.sys.Fs.exists(std.path.join(folder, "src/${cmd.name}$suffix")) ?? false) { break true }
+            } else { false }
+            if !exists && !(release && (std.sys.Fs.exists(std.path.join(folder, "${cmd.name}.js")) ?? false)) { continue }
+            let fields: Vec<Argument> = []
+            for arg in cmd.arguments {
+                if arg.kind == "text" {
+                    fields.push(Argument { name: arg.name.clone(), placeholder: if arg.placeholder.is_empty() { arg.name.clone() } else { arg.placeholder.clone() }, required: arg.required })
+                }
+            }
+            let icon = if cmd.icon.is_empty() { manifest.icon } else { cmd.icon }
+            let asset = std.path.join(folder, "assets/$icon")
+            if icon.is_empty() || icon.contains("..") || !(std.sys.Fs.exists(asset) ?? false) { asset = "" }
+            s.catalog.push(Row { id: "${dir.name}/${cmd.name}", title: cmd.title.clone(), subtitle: manifest.title.clone(), icon: asset, keywords: manifest.title.clone(), kind: .Extension, fields })
+        }
+    }
+}

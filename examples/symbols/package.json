@@ -1,0 +1,16 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "symbols",
+  "title": "Symbols",
+  "description": "Find and copy common keyboard and typography symbols.",
+  "icon": "command.png",
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "search",
+      "title": "Search Symbols",
+      "description": "Search by name or character and copy a symbol.",
+      "mode": "view"
+    }
+  ]
+}

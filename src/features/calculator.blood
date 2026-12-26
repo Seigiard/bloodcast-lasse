@@ -1,0 +1,66 @@
+namespace bloodcast
+
+priv struct Formula { text: str, pos: u64 = 0 }
+
+priv fn peek(mut f: Formula) -> u8 {
+    while f.pos < f.text.len() && f.text.byte(f.pos) == 32 { f.pos += 1 }
+    if f.pos == f.text.len() { return 0 }
+    f.text.byte(f.pos)
+}
+
+priv fn expression(mut f: Formula, level: u8, depth: u64) -> Option<f64> {
+    if depth > 32 { return .None }
+    let op = peek(mut f)
+    let value: f64 = 0.0
+    if op == 40 {
+        f.pos += 1
+        let .Some(sub) = expression(mut f, 0, depth + 1) else { return .None }
+        if peek(mut f) != 41 { return .None }
+        f.pos += 1
+        value = sub
+    } else if op == 45 || op == 43 {
+        f.pos += 1
+        let .Some(sub) = expression(mut f, 3, depth + 1) else { return .None }
+        value = if op == 45 { -sub } else { sub }
+    } else {
+        let start = f.pos
+        while f.pos < f.text.len() {
+            let b = f.text.byte(f.pos)
+            if b != 46 && (b < 48 || b > 57) { break }
+            f.pos += 1
+        }
+        if start == f.pos { return .None }
+        value = std.num.parse_f64(f.text[start..f.pos]) catch { std.Malformed { .. } => return .None }
+    }
+    loop {
+        op = peek(mut f)
+        if op == 37 { value /= 100.0; f.pos += 1; continue }
+        let precedence: u8 = if op == 43 || op == 45 { 1 } else if op == 42 || op == 47 { 2 } else { 0 }
+        if precedence <= level { break }
+        f.pos += 1
+        let .Some(rhs) = expression(mut f, precedence, depth + 1) else { return .None }
+        if op == 43 { value += rhs }
+        if op == 45 { value -= rhs }
+        if op == 42 { value *= rhs }
+        if op == 47 {
+            if rhs == 0.0 { return .None }
+            value /= rhs
+        }
+    }
+    .Some(value)
+}
+
+priv fn calculate(query: str) -> str {
+    if query.is_empty() || query.len() > 256 { return "" }
+    let f = Formula { text: query.replace("×", "*").replace("÷", "/").replace(",", ".") }
+    let .Some(value) = expression(mut f, 0, 0) else { return "" }
+    if f.pos != f.text.len() || !std.f64.is_finite(value) { return "" }
+    let result = ""
+    if (value > -0.000000001 && value < 0.000000001 && value != 0.0) || value > 1.0e15 || value < -1.0e15 {
+        std.text.push_f64_shortest(mut result, value)
+    } else {
+        std.text.push_f64_trimmed(mut result, value, 10)
+    }
+    if result == query { return "" }
+    result
+}

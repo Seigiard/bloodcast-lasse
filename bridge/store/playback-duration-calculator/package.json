@@ -1,0 +1,35 @@
+{
+  "name": "playback-duration-calculator",
+  "title": "Playback Duration Calculator",
+  "description": "Find the duration and finish time of a video or podcast at a different speed.",
+  "icon": "icon.png",
+  "author": "nathanwijaya",
+  "license": "MIT",
+  "categories": [
+    "Media",
+    "Data",
+    "Productivity"
+  ],
+  "commands": [
+    {
+      "name": "quick-calculate-duration",
+      "title": "Quick Calculate Duration",
+      "description": "Find the duration and finish time of a video or podcast at a different speed.",
+      "mode": "view",
+      "arguments": [
+        {
+          "name": "duration",
+          "placeholder": "00:00:00",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "playbackSpeed",
+          "placeholder": "Playback speed (e.g. 1.5)",
+          "type": "text",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

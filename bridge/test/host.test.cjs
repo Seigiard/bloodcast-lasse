@@ -1,0 +1,232 @@
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createInterface } = require("node:readline");
+const test = require("node:test");
+
+function fixture(t, sources, manifest = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-"));
+  const root = path.join(dir, "extensions");
+  const extension = path.join(root, "sample");
+  const state = path.join(dir, "state");
+  function write(file, data) {
+    const target = path.join(dir, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, data, { mode: 0o700 });
+  }
+  for (const [file, source] of Object.entries(sources)) {
+    write(`extensions/sample/src/${file}`, source);
+  }
+  write("extensions/sample/package.json", JSON.stringify({
+    name: "fixture",
+    title: "Test Extension",
+    commands: Object.keys(sources).map((file) => ({
+      name: file.split(".")[0], title: file, mode: file.endsWith("tsx") ? "view" : "no-view",
+    })),
+    ...manifest,
+  }));
+  const host = spawn(process.execPath, [path.resolve(__dirname, "../host.cjs"), root, state], {
+    cwd: dir,
+    env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, WAYLAND_DISPLAY: "" },
+  });
+  let stderr = "";
+  host.stderr.on("data", (chunk) => { stderr += chunk; });
+  const replies = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
+  t.after(() => {
+    host.stdin.end();
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert.equal(stderr, "");
+  });
+  async function send(request) {
+    if (request) host.stdin.write(`${JSON.stringify(request)}\n`);
+    const line = await replies.next();
+    assert.ok(!line.done, "host terminated");
+    return JSON.parse(line.value);
+  }
+  return { dir, extension, write, send };
+}
+
+test("discovery reads only manifest data and ignores unsafe or unsupported entries", async (t) => {
+  const { send, extension, write } = fixture(t, { "run.ts": 'throw new Error("secret");' }, {
+    icon: "logo.png",
+    commands: [
+      { name: "run", mode: "no-view", title: "Run" },
+      { name: "run", mode: "menu-bar", title: "Background" },
+      { name: "../run", mode: "view" },
+      { name: "missing", mode: "view" },
+    ],
+  });
+  write("extensions/sample/assets/logo.png", "");
+  write("extensions/malformed/package.json", "not JSON");
+  assert.deepEqual(await send({ op: "list" }), { items: [{
+    id: "sample/run", title: "Run", subtitle: "Test Extension",
+    icon: path.join(extension, "assets/logo.png"), mode: "no-view",
+  }] });
+  assert.ok((await send({ op: "run", id: "sample/../run" })).error);
+});
+
+test("no-view runs receive arguments and preferences, share durable storage and suppress extension logs", async (t) => {
+  const { send, write } = fixture(t, {
+    "run.ts": `
+      import { LocalStorage, showHUD, getPreferenceValues } from "@raycast/api";
+      const { prefix, suffix } = getPreferenceValues();
+      export default async ({ arguments: { input } }) => {
+        console.log("secret");
+        console.error("secret");
+        process.stdout.write("secret");
+        await LocalStorage.setItem("saved", prefix + input + suffix);
+        await showHUD("Saved");
+      }`,
+    "read.js": `
+      const { LocalStorage, showToast, Toast } = require("@raycast/api");
+      module.exports = async () => {
+        await showToast(Toast.Style.Success, "Value", await LocalStorage.getItem("saved"));
+      }`,
+    "fail.js": `throw new Error("secret");`,
+  }, { preferences: [{ name: "prefix", default: "Default" }, { name: "suffix", default: "!" }] });
+  write("state/sample/preferences.json", '{"prefix":"Hello " }');
+  assert.deepEqual(await send({ op: "run", id: "sample/run", args: { input: "world" } }),
+    { done: true, message: "Saved" });
+  assert.deepEqual(await send({ op: "run", id: "sample/read" }),
+    { done: true, message: "Value: Hello world!" });
+  const failure = await send({ op: "run", id: "sample/fail" });
+  assert.ok(failure.done && failure.error);
+  assert.doesNotMatch(failure.error, /secret/);
+});
+
+test("search filters items, hooks update actions and detail navigation preserves list state", async (t) => {
+  const { send } = fixture(t, { "list.tsx": `
+    import { List, ActionPanel, Action, Detail, useNavigation } from "@raycast/api";
+    import { useState } from "react";
+    function Actions({ value, increment }) {
+      const { push } = useNavigation();
+      return <ActionPanel><ActionPanel.Section>
+        <Action title="Increase" onAction={increment}/>
+        <Action title="More" onAction={() => push(<Detail markdown={"## Count: " + value}
+          actions={<ActionPanel><Action title="Reset" onAction={() => {}} /></ActionPanel>} />)} />
+      </ActionPanel.Section></ActionPanel>;
+    }
+    export default function Example() {
+      const [value, set] = useState(0);
+      return <List searchBarPlaceholder="Search examples">
+        <List.Section>
+          <List.Item title="One"/>
+          <List.Item id="second" title="Two" subtitle={{value:String(value)}} keywords={["number"]}
+            actions={<Actions value={value} increment={() => set(value + 1)} />}
+            detail={<List.Item.Detail markdown="## Item"/>}/>
+        </List.Section>
+      </List>
+    }` });
+  const first = await send({ op: "run", id: "sample/list" });
+  assert.equal(first.placeholder, "Search examples");
+  assert.equal(first.items.length, 2);
+  const result = await send({ op: "search", text: "NUM" });
+  assert.deepEqual(result.items, [{
+    id: "second", title: "Two", subtitle: "0", icon: "", actions: ["Increase", "More", "Show Details"],
+  }]);
+  const action = (number) => send({ op: "action", index: 0, action: number });
+  assert.equal((await action(0)).items[0].subtitle, "1");
+  const pushed = await action(1);
+  assert.equal(pushed.detail, "## Count: 1");
+  assert.deepEqual(pushed.items[0].actions, ["Reset"]);
+  const popped = await send({ op: "back" });
+  assert.equal(popped.items.length, 1);
+  assert.equal(popped.items[0].subtitle, "1");
+  assert.equal((await action(2)).detail, "## Item");
+  assert.deepEqual(await send({ op: "close" }), { done: true });
+});
+
+test("clipboard receives plain text on stdin and opener receives a single URL argument", {
+  skip: process.platform !== "linux",
+}, async (t) => {
+  const { send, write, dir } = fixture(t, {
+    "list.tsx": `
+      import { List, ActionPanel, Action, Icon } from "@raycast/api";
+      export default function ListCommand() {
+        return <List><List.Item title="Example" icon={Icon.Link} actions={
+          <ActionPanel>
+            <Action.CopyToClipboard content="hello & $HOME"/>
+            <Action.OpenInBrowser url="https://example.com/?a=1&b=$HOME"/>
+          </ActionPanel>
+        }/></List>
+      }`,
+    "read.ts": `
+      import { Clipboard, showHUD } from "@raycast/api";
+      export default async () => showHUD((await Clipboard.read()).text);
+    `,
+  });
+  write("xclip", `#!/bin/sh
+    case "$*" in *-out*) cat "${dir}/clip";; *) cat > "${dir}/clip";; esac`);
+  write("xdg-open", `#!/bin/sh\n[ "$#" -eq 1 ] && printf '%s' "$1" > "${dir}/opened"`);
+  const open = { op: "run", id: "sample/list" };
+  assert.deepEqual((await send(open)).items[0].actions, ["Copy to Clipboard", "Open in Browser"]);
+  assert.ok((await send({ op: "action", index: 0, action: 0 })).done);
+  assert.equal((await send({ op: "run", id: "sample/read" })).message, "hello & $HOME");
+  await send(open);
+  assert.ok((await send({ op: "action", index: 0, action: 1 })).done);
+  assert.equal(fs.readFileSync(path.join(dir, "opened"), "utf8"), "https://example.com/?a=1&b=$HOME");
+});
+
+test("custom searches, asynchronous hook updates and cache subscriptions produce new snapshots", async (t) => {
+  const { send } = fixture(t, { "dynamic.tsx": `
+    import { Cache, List, ActionPanel, Action } from "@raycast/api";
+    import { useState, useSyncExternalStore, useEffect } from "react";
+    const cache = new Cache({ namespace: "results" });
+    export default function Example() {
+      const [input, update] = useState("");
+      const value = useSyncExternalStore(cache.subscribe, () => cache.get("text"));
+      useEffect(() => {
+        if (input) setTimeout(() => cache.set("text", input.split("").reverse().join("")), 30);
+      }, [input]);
+      return <List onSearchTextChange={update}>
+        <List.Item title={value || "Waiting"} subtitle={String(input.length)}/>
+      </List>
+    }` });
+  assert.equal((await send({ op: "run", id: "sample/dynamic" })).items[0].title, "Waiting");
+  assert.equal((await send({ op: "search", text: "abc" })).items[0].subtitle, "3");
+  assert.equal((await send()).items[0].title, "cba");
+  assert.deepEqual(await send({ op: "back" }), { done: true, message: "" });
+});
+
+test("required preferences and arguments are checked before loading the source", async (t) => {
+  const { send, write } = fixture(t, { "run.ts": `
+    import { showToast, Toast, getPreferenceValues } from "@raycast/api";
+    export default async () => {
+      const toast = await showToast({ title: "Saving", style: Toast.Style.Animated });
+      toast.title = getPreferenceValues().example;
+      toast.style = Toast.Style.Success;
+    }` }, {
+    commands: [{ name: "run", mode: "no-view", preferences: [{ name: "example", required: true }],
+      arguments: [{ name: "input", required: true }] }],
+  });
+  const run = { op: "run", id: "sample/run" };
+  assert.match((await send(run)).error, /preferences/);
+  write("state/sample/preferences.json", '{"$commands":{"run":{"example":"Saved"}}}');
+  assert.match((await send(run)).error, /arguments/);
+  assert.equal((await send({ ...run, args: { input: "abc" } })).message, "Saved");
+});
+
+test("closing a view cancels timers and a failed action does not stop the host", async (t) => {
+  const { send } = fixture(t, {
+    "timer.tsx": `
+      import { useEffect } from "react";
+      import { List, showHUD } from "@raycast/api";
+      export default function Timer() {
+        useEffect(() => { setInterval(() => showHUD("stale"), 100); }, []);
+        return <List><List.Item title="Timer"/></List>;
+      }`,
+    "wait.ts": `
+      import { showHUD } from "@raycast/api";
+      export default async () => {
+        await new Promise(resolve => setTimeout(resolve, 150));
+        await showHUD("complete");
+      }`,
+  });
+  assert.equal((await send({ op: "run", id: "sample/timer" })).items[0].title, "Timer");
+  const invalid = await send({ op: "action", index: 99, action: 0 });
+  assert.ok(invalid.error && !invalid.done);
+  assert.equal((await send({ op: "close" })).done, true);
+  assert.equal((await send({ op: "run", id: "sample/wait" })).message, "complete");
+});

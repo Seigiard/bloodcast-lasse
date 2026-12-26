@@ -1,0 +1,482 @@
+#import "Launcher.h"
+
+NSString *str(const uint8_t *p, size_t n) {
+    return n ? [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding] ?: @"" : @"";
+}
+
+static EventHotKeyRef hotKey;
+static EventHotKeyRef customKeys[257];
+
+static EventHandlerRef keyHandler;
+
+void emit(uint32_t code) { [app.events addObject:@(code)]; }
+
+Controller *app;
+
+static NSButton *button(NSString *title, NSRect frame, NSInteger tag) {
+    NSButton *b = [HoverButton buttonWithTitle:title target:app action:@selector(button:)];
+    b.tag = tag;
+    b.bordered = NO;
+    b.focusRingType = NSFocusRingTypeNone;
+    [(NSButtonCell *)b.cell setHighlightsBy:NSContentsCellMask];
+    b.font = [NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
+    b.frame = frame;
+    [app.body addSubview:b];
+    return b;
+}
+
+static NSVisualEffectView *footerChip(void) {
+    NSVisualEffectView *view = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
+    view.wantsLayer = YES;
+    view.material = NSVisualEffectMaterialPopover;
+    view.state = NSVisualEffectStateActive;
+    view.blendingMode = NSVisualEffectBlendingModeWithinWindow;
+    view.layer.cornerRadius = 14;
+    view.layer.masksToBounds = YES;
+    [app.body addSubview:view];
+    return view;
+}
+
+@implementation Controller
+- (void)button:(id)sender { emit((uint32_t)[sender tag]); }
+- (void)showMenuFrom:(NSButton *)button {
+    trackRow(nil);
+    BOOL nativeMenu = YES;
+    if (@available(macOS 26, *)) {
+        if (_glass && !NSWorkspace.sharedWorkspace.voiceOverEnabled) {
+            GlassMenu *popup = [[GlassMenu alloc] initWithContentRect:NSZeroRect styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+            [popup present:_menu from:button];
+            nativeMenu = NO;
+        }
+    }
+    if (nativeMenu) {
+        NSPoint origin = NSMakePoint(NSMaxX(button.frame) - _menu.size.width, button == _actions ? 39 + _menu.size.height : 430);
+        [_menu popUpMenuPositioningItem:nil atLocation:origin inView:_body];
+    }
+    _menu = nil;
+    if (_window.keyWindow) [_window makeFirstResponder:_field];
+    else if (_shown) emit(10);
+}
+- (void)platformMenu:(NSButton *)sender {
+    _menu = [NSMenu new];
+    NSArray *platforms = @[@"All Platforms", @"macOS", @"Windows"];
+    for (NSUInteger i = 0; i < platforms.count; i++) {
+        NSMenuItem *item = [_menu addItemWithTitle:platforms[i] action:@selector(button:) keyEquivalent:@""];
+        item.target = self;
+        item.tag = 37 | (i << 8);
+        item.state = sender.tag == (NSInteger)i ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+    [self showMenuFrom:sender];
+}
+- (void)tile:(NSButton *)sender {
+    emit((NSApp.currentEvent.clickCount > 1 ? 12 : 14) | ((uint32_t)sender.tag << 8));
+    [_window makeFirstResponder:_field];
+}
+- (void)appearanceChanged:(NSPopUpButton *)sender {
+    emit(16 | (sender.indexOfSelectedItem == 1 ? 256 : 0));
+}
+- (void)toggle:(NSSwitch *)sender {
+    emit((uint32_t)sender.tag | (sender.state == NSControlStateValueOn ? 256 : 0));
+}
+- (void)windowWillClose:(NSNotification *)note {
+    if (note.object == _preferences) emit(21);
+    if (note.object == _editor && !_accepted) emit(23);
+    if (note.object == _welcome && !_accepted) emit(25);
+}
+- (void)finishWelcome:(NSButton *)sender {
+    _accepted = YES;
+    emit(24 | (_appearancePicker.indexOfSelectedItem == 1 ? 256 : 0) |
+         (_history.state == NSControlStateValueOn ? 512 : 0) | (sender.tag ? 1024 : 0));
+    [_welcome close];
+}
+- (void)saveNote:(id)sender {
+    NSData *data = [_note.string dataUsingEncoding:NSUTF8StringEncoding];
+    if (![_note.string stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length || data.length > 1048576) {
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = data.length > 1048576 ? @"Notes can be up to 1 MB." : @"Write something to save this note.";
+        [alert beginSheetModalForWindow:_editor completionHandler:nil];
+        return;
+    }
+    _accepted = YES;
+    [app.events addObject:data];
+    [_editor close];
+}
+- (void)controlTextDidChange:(NSNotification *)note {
+    if (_updating) return;
+    if ([app.events.lastObject isKindOfClass:NSString.class]) [app.events removeLastObject];
+    [app.events addObject:_field.stringValue.copy];
+}
+- (void)controlTextDidBeginEditing:(NSNotification *)note {
+    if (note.object == _field) [(NSTextView *)_field.currentEditor setInsertionPointColor:NSColor.labelColor];
+}
+- (void)windowDidResignKey:(NSNotification *)note {
+    if (note.object == _window && _shown && !_menu && !app.confirming) emit(10);
+}
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible {
+    if (!_shown) emit(9);
+    return YES;
+}
+- (void)choose:(id)sender {
+    NSInteger r = _table.clickedRow;
+    if ((_layout != 2 || NSApp.currentEvent.clickCount >= 2) && r >= 0 && r < (NSInteger)_rows.count && [_rows[r] isKindOfClass:NSArray.class])
+        emit(12 | ([_rows[r][0] unsignedIntValue] << 8));
+    [_window makeFirstResponder:_field];
+}
+- (void)tableViewSelectionDidChange:(NSNotification *)note {
+    NSInteger r = _table.selectedRow;
+    if (!_updating && r >= 0 && r < (NSInteger)_rows.count && [_rows[r] isKindOfClass:NSArray.class])
+        emit(14 | ([_rows[r][0] unsignedIntValue] << 8));
+}
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)table { return _rows.count; }
+- (BOOL)tableView:(NSTableView *)table shouldSelectRow:(NSInteger)row {
+    return [_rows[row] isKindOfClass:NSArray.class];
+}
+- (CGFloat)tableView:(NSTableView *)table heightOfRow:(NSInteger)row {
+    return [_rows[row] isKindOfClass:NSString.class] ? 27 : (_layout == 1 ? 54 : 40);
+}
+- (NSTableRowView *)tableView:(NSTableView *)table rowViewForRow:(NSInteger)row {
+    Highlight *view = [[Highlight alloc] initWithFrame:NSZeroRect];
+    if ([self tableView:table shouldSelectRow:row]) [view enableHover];
+    return view;
+}
+- (NSView *)tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)i {
+    id row = _rows[i];
+    BOOL group = [row isKindOfClass:NSString.class];
+    NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, column.width, group ? 27 : (_layout == 1 ? 54 : 40))];
+    if (group) {
+        [view addSubview:label(row, NSMakeRect(17, 4, column.width - 34, 16), 12, NSFontWeightRegular, subdued())];
+        return view;
+    }
+    NSArray *r = row;
+    NSImageView *pic = [NSImageView imageViewWithImage:icon(r[4], [r[5] unsignedIntValue])];
+    pic.imageScaling = NSImageScaleProportionallyUpOrDown;
+    pic.frame = NSMakeRect(17, _layout == 1 ? 15 : 8, 24, 24);
+    [view addSubview:pic];
+    NSTextField *name = label(r[1], NSZeroRect, 13, NSFontWeightMedium, NSColor.labelColor);
+    if (_layout == 2) {
+        name.frame = NSMakeRect(52, 11, column.width - 72, 18);
+        [view addSubview:name];
+        return view;
+    }
+    if (_layout == 1) {
+        NSString *avatarPath = _avatars[r[0]];
+        CGFloat right = column.width - 48;
+        if (avatarPath.length) {
+            NSImageView *portrait = [NSImageView imageViewWithImage:avatar(avatarPath)];
+            portrait.frame = NSMakeRect(column.width - 36, 18, 17, 17);
+            [view addSubview:portrait];
+        }
+        NSTextField *by = label(r[3], NSZeroRect, 12, NSFontWeightRegular, subdued());
+        CGFloat byWidth = MIN(130, ceil([r[3] sizeWithAttributes:@{NSFontAttributeName:by.font}].width) + 8);
+        by.frame = NSMakeRect(right - byWidth, 18, byWidth, 17);
+        by.alignment = NSTextAlignmentRight;
+        [view addSubview:by];
+        right -= byWidth;
+        if ([r[3] length] && [NSCharacterSet.decimalDigitCharacterSet characterIsMember:[r[3] characterAtIndex:0]]) {
+            NSImageView *downloads = [NSImageView imageViewWithImage:glyph(@"arrow-down-circle", 15)];
+            downloads.frame = NSMakeRect(right - 17, 19, 15, 15);
+            downloads.contentTintColor = subdued();
+            [view addSubview:downloads];
+            right -= 19;
+        }
+        name.frame = NSMakeRect(51, 27, right - 69, 18);
+        [view addSubview:name];
+        [view addSubview:label(r[2], NSMakeRect(51, 9, right - 69, 17), 12, NSFontWeightRegular, subdued())];
+        view.toolTip = r[2];
+        return view;
+    }
+    CGFloat width = [r[2] length] ? MIN(ceil([r[1] sizeWithAttributes:@{NSFontAttributeName:name.font}].width) + 11, 324) : column.width - 218;
+    name.frame = NSMakeRect(51, 11, width, 18);
+    [view addSubview:name];
+    if ([r[2] length]) [view addSubview:label(r[2], NSMakeRect(51 + width, 11, column.width - 212 - width, 17), 12, NSFontWeightRegular, subdued())];
+    NSTextField *meta = label(r[3], NSMakeRect(column.width - 151, 11, 132, 17), 12, NSFontWeightRegular, subdued());
+    meta.alignment = NSTextAlignmentRight;
+    [view addSubview:meta];
+    return view;
+}
+- (void)material:(BOOL)glass {
+    glass = glass && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency;
+    if (_body.superview && _glass == glass) {
+        if (!glass) [_window.appearance performAsCurrentDrawingAppearance:^{
+            self.window.contentView.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor;
+        }];
+        return;
+    }
+    _glass = glass;
+    if (@available(macOS 26, *)) {
+        for (NSButton *button in @[_back, _filter, _platform]) {
+            button.bezelStyle = NSBezelStyleGlass;
+            button.bordered = glass;
+            button.controlSize = NSControlSizeSmall;
+        }
+    }
+    [_body removeFromSuperview];
+    NSRect bounds = NSMakeRect(0, 0, panelWidth, panelHeight);
+    NSView *base;
+    if (glass) {
+        if (@available(macOS 26, *)) {
+            NSGlassEffectView *surface = [[NSGlassEffectView alloc] initWithFrame:bounds];
+            surface.style = NSGlassEffectViewStyleRegular;
+            surface.cornerRadius = 20;
+            surface.contentView = _body;
+            base = surface;
+        } else {
+            NSVisualEffectView *surface = [[NSVisualEffectView alloc] initWithFrame:bounds];
+            surface.material = NSVisualEffectMaterialHUDWindow;
+            surface.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+            surface.state = NSVisualEffectStateActive;
+            base = surface;
+        }
+    } else {
+        base = [[NSView alloc] initWithFrame:bounds];
+        base.wantsLayer = YES;
+        [_window.appearance performAsCurrentDrawingAppearance:^{
+            base.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor;
+        }];
+    }
+    if (!_body.superview) [base addSubview:_body];
+    base.wantsLayer = YES;
+    base.layer.cornerRadius = 20;
+    base.layer.cornerCurve = kCACornerCurveContinuous;
+    base.layer.masksToBounds = YES;
+    _window.contentView = base;
+    _body.frame = bounds;
+    _body.wantsLayer = YES;
+    _body.layer.cornerRadius = 20;
+    _body.layer.cornerCurve = kCACornerCurveContinuous;
+    _body.layer.masksToBounds = YES;
+    [_window makeFirstResponder:_field];
+}
+- (void)setup {
+    NSRect bounds = NSMakeRect(0, 0, panelWidth, panelHeight);
+    _window = [[Panel alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+    _window.title = @"Bloodcast";
+    _window.delegate = self;
+    _window.level = NSFloatingWindowLevel;
+    _window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    _window.opaque = NO;
+    _window.backgroundColor = NSColor.clearColor;
+    _window.hasShadow = YES;
+    _window.hidesOnDeactivate = NO;
+    _window.acceptsMouseMovedEvents = YES;
+    _window.releasedWhenClosed = NO;
+    _window.animationBehavior = NSWindowAnimationBehaviorNone;
+    _body = [[NSView alloc] initWithFrame:bounds];
+    _rows = [NSMutableArray new];
+    _positions = [NSMutableArray new];
+    _avatars = [NSMutableDictionary new];
+    _icons = [NSCache new];
+    _icons.countLimit = 256;
+    _field = [[NSTextField alloc] initWithFrame:NSMakeRect(16, 432, 568, 24)];
+    _field.delegate = self;
+    _field.bordered = NO;
+    _field.drawsBackground = NO;
+    _field.focusRingType = NSFocusRingTypeNone;
+    _field.usesSingleLineMode = YES;
+    _field.font = [NSFont systemFontOfSize:17];
+    _field.cell.scrollable = YES;
+    [_field setAccessibilityLabel:@"Search"];
+    [_body addSubview:_field];
+    _back = button(@"", NSMakeRect(12, 436, 28, 28), 5);
+    NSImage *arrow = [[NSImage alloc] initWithContentsOfFile:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"icons/arrow-left.png"]];
+    arrow.size = NSMakeSize(16, 16);
+    arrow.template = YES;
+    _back.image = arrow ?: [NSImage imageNamed:NSImageNameGoLeftTemplate];
+    _back.contentTintColor = NSColor.labelColor;
+    [_back setAccessibilityLabel:@"Back"];
+    _filter = button(@"", NSMakeRect(552, 433, 136, 24), 33);
+    _filter.controlSize = NSControlSizeSmall;
+    _platform = button(@"", NSMakeRect(panelWidth - 68, 436, 54, 28), 0);
+    _platform.action = @selector(platformMenu:);
+    _platform.hidden = YES;
+    _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 35, panelWidth, panelHeight - 86)];
+    _scroll.hasVerticalScroller = NO;
+    _scroll.autohidesScrollers = YES;
+    _scroll.drawsBackground = NO;
+    _table = [[Results alloc] initWithFrame:_scroll.bounds];
+    [_table addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingActiveAlways | NSTrackingMouseEnteredAndExited | NSTrackingInVisibleRect owner:_table userInfo:nil]];
+    _table.headerView = nil;
+    _table.style = NSTableViewStylePlain;
+    _table.backgroundColor = NSColor.clearColor;
+    _table.intercellSpacing = NSZeroSize;
+    _table.focusRingType = NSFocusRingTypeNone;
+    _table.allowsEmptySelection = YES;
+    _table.target = self;
+    _table.action = @selector(choose:);
+    _table.delegate = self;
+    _table.dataSource = self;
+    NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:@"result"];
+    column.width = panelWidth;
+    [_table addTableColumn:column];
+    _scroll.documentView = _table;
+    [_body addSubview:_scroll];
+    _preview = [[NSView alloc] initWithFrame:NSMakeRect(317, 35, panelWidth - 317, panelHeight - 86)];
+    [_body addSubview:_preview];
+    NSBox *rule = [[NSBox alloc] initWithFrame:NSMakeRect(0, 0, 1, panelHeight - 86)];
+    rule.boxType = NSBoxSeparator;
+    [_preview addSubview:rule];
+    _heading = label(@"", NSMakeRect(18, 345, 397, 24), 17, NSFontWeightMedium, NSColor.labelColor);
+    _info = label(@"", NSMakeRect(18, 16, 397, 18), 12, NSFontWeightRegular, NSColor.secondaryLabelColor);
+    [_preview addSubview:_heading];
+    [_preview addSubview:_info];
+    NSScrollView *reading = [NSTextView scrollableTextView];
+    reading.frame = NSMakeRect(15, 50, 406, 280);
+    reading.drawsBackground = NO;
+    _reading = (NSTextView *)reading.documentView;
+    _reading.drawsBackground = NO;
+    _reading.editable = NO;
+    _reading.font = [NSFont systemFontOfSize:14];
+    _reading.textColor = NSColor.labelColor;
+    [_preview addSubview:reading];
+    _thumbnail = [[NSImageView alloc] initWithFrame:reading.frame];
+    _thumbnail.imageScaling = NSImageScaleProportionallyUpOrDown;
+    [_preview addSubview:_thumbnail];
+    _tiles = [[NSScrollView alloc] initWithFrame:_scroll.frame];
+    _tiles.drawsBackground = NO;
+    _tiles.hasVerticalScroller = YES;
+    _tiles.autohidesScrollers = YES;
+    _tiles.documentView = [[NSView alloc] initWithFrame:_tiles.bounds];
+    [_body addSubview:_tiles];
+    _detail = [NSTextView scrollableTextView];
+    _detail.frame = _scroll.frame;
+    _detail.drawsBackground = NO;
+    _text = (NSTextView *)_detail.documentView;
+    _text.editable = NO;
+    _text.drawsBackground = NO;
+    _text.textContainerInset = NSMakeSize(15, 15);
+    _text.font = [NSFont systemFontOfSize:14];
+    [_body addSubview:_detail];
+    _contextChip = footerChip();
+    _actionChip = footerChip();
+    _mark = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
+    _mark.frame = NSMakeRect(14, 8, 18, 18);
+    [_body addSubview:_mark];
+    _status = label(@"Bloodcast", NSMakeRect(37, 8, 326, 17), 12, NSFontWeightRegular, subdued());
+    [_body addSubview:_status];
+    _primary = button(@"", NSMakeRect(380, 5, 246, 24), 4);
+    _primary.alignment = NSTextAlignmentRight;
+    _primary.lineBreakMode = NSLineBreakByTruncatingTail;
+    _footerDivider = [[NSBox alloc] initWithFrame:NSMakeRect(632, 10, 1, 14)];
+    _footerDivider.boxType = NSBoxSeparator;
+    [_body addSubview:_footerDivider];
+    _actions = button(@"", NSMakeRect(639, 5, 100, 24), 6);
+    [_actions setAccessibilityLabel:@"Actions"];
+    _actions.controlSize = NSControlSizeSmall;
+}
+@end
+
+static OSStatus hot(EventHandlerCallRef call, EventRef event, void *context) {
+    (void)call;
+    (void)context;
+    EventHotKeyID key = {0};
+    if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(key), NULL, &key) != noErr)
+        return eventNotHandledErr;
+    if (key.signature == 'BcKy') emit(34 | (key.id << 8));
+    else if (key.signature == 'Bcas') emit(9);
+    else return eventNotHandledErr;
+    return noErr;
+}
+
+uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
+    if (!keyHandler || slot == 0 || slot > 256) return 0;
+    if (customKeys[slot]) {
+        UnregisterEventHotKey(customKeys[slot]);
+        customKeys[slot] = NULL;
+    }
+    if (!key) return 1;
+    static const unsigned short codes[] = {0,11,8,2,14,3,5,4,34,38,40,37,46,45,31,35,12,15,1,17,32,9,13,7,16,6,29,18,19,20,21,23,22,26,28,25};
+    if (!(mods & 11) || !((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9'))) return 0;
+    uint32_t mask = ((mods & 1) ? controlKey : 0) | ((mods & 2) ? optionKey : 0) | ((mods & 4) ? shiftKey : 0) | ((mods & 8) ? cmdKey : 0);
+    unsigned short code = codes[key >= 'A' ? key - 'A' : key - '0' + 26];
+    return RegisterEventHotKey(code, mask, (EventHotKeyID){'BcKy', slot}, GetApplicationEventTarget(), 0, &customKeys[slot]) == noErr;
+}
+
+uint32_t bc_open(void) {
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        app = [Controller new];
+        app.events = [NSMutableArray new];
+        NSApp.delegate = app;
+        [NSApp finishLaunching];
+        [app setup];
+        EventTypeSpec type = { kEventClassKeyboard, kEventHotKeyPressed };
+        EventHotKeyID id = { 'Bcas', 1 };
+        uint32_t access = AXIsProcessTrusted() ? 0 : 64;
+        if (InstallApplicationEventHandler(hot, 1, &type, NULL, &keyHandler) != noErr) return 5 | access;
+        uint32_t paste = CGPreflightPostEventAccess() ? 16 : 0;
+        if (RegisterEventHotKey(kVK_Space, optionKey, id, GetApplicationEventTarget(), 0, &hotKey) == noErr) return 7 | paste | access;
+        if (RegisterEventHotKey(kVK_Space, optionKey | controlKey, id, GetApplicationEventTarget(), 0, &hotKey) == noErr) return 15 | paste | access;
+        return 5 | access;
+    }
+}
+
+void bc_show(uint32_t visible) {
+    @autoreleasepool {
+        app.shown = visible;
+        Panel *window = app.window;
+        if (!visible) {
+            app.targets = nil;
+            showSkeleton(NO);
+            if (reduceMotion() || !window.visible) { [window orderOut:nil]; return; }
+            window.ignoresMouseEvents = YES;
+            [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+                context.duration = 0.1;
+                context.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+                window.animator.alphaValue = 0;
+            } completionHandler:^{
+                if (!app.shown) [window orderOut:nil];
+            }];
+            return;
+        }
+        window.ignoresMouseEvents = NO;
+        window.alphaValue = 1;
+        NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+        app.previous = front.processIdentifier == NSProcessInfo.processInfo.processIdentifier ? nil : front;
+        NSScreen *target = NSScreen.mainScreen;
+        for (NSScreen *screen in NSScreen.screens)
+            if (NSPointInRect(NSEvent.mouseLocation, screen.frame)) target = screen;
+        NSRect area = target.visibleFrame;
+        [app.window setFrameOrigin:NSMakePoint(round(NSMidX(area) - panelWidth / 2), round(NSMinY(area) + (area.size.height - panelHeight) * 0.62))];
+        [app.window orderFrontRegardless];
+        [app.window makeKeyWindow];
+        [app.window makeFirstResponder:app.field];
+        arrive(window.contentView, 0, -7, 0.19);
+    }
+}
+
+void bc_close(void) {
+    @autoreleasepool {
+        if (hotKey) UnregisterEventHotKey(hotKey);
+        for (uint32_t slot = 1; slot <= 256; slot++) bc_bind(slot, 0, 0);
+        if (keyHandler) RemoveEventHandler(keyHandler);
+        [app.preferences close];
+        [app.welcome close];
+        [app.editor close];
+        [app.window close];
+        NSApp.delegate = nil;
+        app = nil;
+    }
+}
+
+uint32_t bc_poll(uint32_t wait, uint8_t *text, size_t cap) {
+    @autoreleasepool {
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:wait / 1000.0];
+        while (!app.events.count) {
+            NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:deadline inMode:NSDefaultRunLoopMode dequeue:YES];
+            if (!e) break;
+            [NSApp sendEvent:e];
+            [NSApp updateWindows];
+            if (deadline.timeIntervalSinceNow <= 0) break;
+        }
+        if (!app.events.count) return 0;
+        id entry = app.events.firstObject;
+        [app.events removeObjectAtIndex:0];
+        if ([entry isKindOfClass:NSNumber.class]) return [entry unsignedIntValue];
+        BOOL note = [entry isKindOfClass:NSData.class];
+        NSData *data = note ? entry : [entry dataUsingEncoding:NSUTF8StringEncoding];
+        if (data.length > cap) { NSBeep(); return 0; }
+        [data getBytes:text length:data.length];
+        return (note ? 22 : 1) | (uint32_t)(data.length << 8);
+    }
+}

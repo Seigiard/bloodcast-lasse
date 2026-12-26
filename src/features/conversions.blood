@@ -1,0 +1,203 @@
+namespace bloodcast
+
+@derive(std.Json)
+priv struct Quote { code: str, per_euro: f64 }
+
+@derive(std.Json)
+priv struct RateSheet { date: str, quotes: Vec<Quote> }
+
+priv struct Rates {
+    date: str = "2026-12-24"
+    quotes: Vec<Quote> = [
+        Quote { code: "USD", per_euro: 1.0695 },
+        Quote { code: "JPY", per_euro: 173.21 },
+        Quote { code: "CZK", per_euro: 24.493 },
+        Quote { code: "DKK", per_euro: 7.4748 },
+        Quote { code: "GBP", per_euro: 0.83718 },
+        Quote { code: "HUF", per_euro: 365.58 },
+        Quote { code: "PLN", per_euro: 4.4243 },
+        Quote { code: "RON", per_euro: 5.3489 },
+        Quote { code: "SEK", per_euro: 11.2380 },
+        Quote { code: "CHF", per_euro: 0.9249 },
+        Quote { code: "ISK", per_euro: 135.80 },
+        Quote { code: "NOK", per_euro: 10.6640 },
+        Quote { code: "TRY", per_euro: 55.1905 },
+        Quote { code: "AUD", per_euro: 1.6412 },
+        Quote { code: "BRL", per_euro: 6.0418 },
+        Quote { code: "CAD", per_euro: 1.5362 },
+        Quote { code: "CNY", per_euro: 7.1433 },
+        Quote { code: "HKD", per_euro: 8.3825 },
+        Quote { code: "IDR", per_euro: 19709.66 },
+        Quote { code: "ILS", per_euro: 3.5323 },
+        Quote { code: "INR", per_euro: 99.3505 },
+        Quote { code: "KRW", per_euro: 1427.52 },
+        Quote { code: "MXN", per_euro: 21.3220 },
+        Quote { code: "MYR", per_euro: 4.4481 },
+        Quote { code: "NZD", per_euro: 1.9855 },
+        Quote { code: "PHP", per_euro: 68.560 },
+        Quote { code: "SGD", per_euro: 1.3894 },
+        Quote { code: "THB", per_euro: 36.267 },
+        Quote { code: "ZAR", per_euro: 18.9841 },
+    ]
+}
+
+priv fn load_rates(data: str) -> Rates needs { std.sys.Fs } {
+    let fallback = Rates {}
+    let path = std.path.join(data, "rates.json")
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, 8192) catch { std.sys.IoError { .. } => return fallback }
+    let sheet = std.json.decode_bytes<RateSheet>(bytes.view_of()) catch { std.json.Bad { .. } => return fallback }
+    let date = std.time.parse_date(sheet.date) catch { std.Malformed { .. } => return fallback }
+    if std.time.format_date(date) != sheet.date || sheet.date < fallback.date { return fallback }
+    let codes: Vec<str> = []
+    for q in sheet.quotes {
+        if q.code.len() != 3 || q.code == "EUR" || codes.contains(q.code) { return fallback }
+        for i in 0..3u64 {
+            if q.code.byte(i) < 'A' || q.code.byte(i) > 'Z' { return fallback }
+        }
+        if !std.f64.is_finite(q.per_euro) || q.per_euro <= 0.0 { return fallback }
+        codes.push(q.code.clone())
+    }
+    for code in ["USD", "DKK", "GBP"] {
+        if !codes.contains(code) { return fallback }
+    }
+    Rates { date: sheet.date, quotes: sheet.quotes }
+}
+
+@derive(Copy, Eq)
+priv enum Dimension { Length, Mass, Time, Storage, Temperature, Volume, Speed, Currency }
+
+priv struct Measure {
+    dimension: Dimension
+    symbol: str
+    scale: f64
+    zero: f64 = 0.0
+}
+
+priv fn measure(dimension: Dimension, symbol: str, scale: f64) -> Option<Measure> {
+    .Some(Measure { dimension, symbol: symbol.clone(), scale })
+}
+
+priv fn currency(name: str, rates: Rates) -> Option<Measure> {
+    let code = match name {
+        "eur" | "€" | "euro" | "euros" => return measure(.Currency, "EUR", 1.0)
+        "$$" | "us$$" | "dollar" | "dollars" | "us dollar" | "us dollars" | "bucks" => "USD"
+        "kr" | "kr." | "krone" | "kroner" | "danish krone" | "danish kroner" | "danske kroner" => "DKK"
+        "£" | "pound" | "pounds" | "sterling" | "british pound" | "british pounds" | "quid" => "GBP"
+        "¥" | "yen" => "JPY"
+        "yuan" | "rmb" => "CNY"
+        "francs" | "swiss francs" => "CHF"
+        "kronor" | "swedish kronor" => "SEK"
+        "norwegian kroner" => "NOK"
+        _ => std.text.upper(name)
+    }
+    if code.len() != 3 { return .None }
+    for q in rates.quotes {
+        if code == q.code { return measure(.Currency, code, 1.0 / q.per_euro) }
+    }
+    .None
+}
+
+priv fn physical_unit(name: str) -> Option<Measure> {
+    match name {
+        "mm" | "millimeter" | "millimeters" | "millimetre" | "millimetres" => measure(.Length, "mm", 0.001)
+        "cm" | "centimeter" | "centimeters" | "centimetre" | "centimetres" => measure(.Length, "cm", 0.01)
+        "m" | "meter" | "meters" | "metre" | "metres" => measure(.Length, "m", 1.0)
+        "km" | "kilometer" | "kilometers" | "kilometre" | "kilometres" => measure(.Length, "km", 1000.0)
+        "in" | "inch" | "inches" | "\"" => measure(.Length, "in", 0.0254)
+        "ft" | "foot" | "feet" | "'" => measure(.Length, "ft", 0.3048)
+        "yd" | "yard" | "yards" => measure(.Length, "yd", 0.9144)
+        "mi" | "mile" | "miles" => measure(.Length, "mi", 1609.344)
+        "mg" | "milligram" | "milligrams" => measure(.Mass, "mg", 0.001)
+        "g" | "gram" | "grams" => measure(.Mass, "g", 1.0)
+        "kg" | "kilo" | "kilos" | "kilogram" | "kilograms" => measure(.Mass, "kg", 1000.0)
+        "t" | "tonne" | "tonnes" | "metric ton" | "metric tons" => measure(.Mass, "t", 1000000.0)
+        "oz" | "ounce" | "ounces" => measure(.Mass, "oz", 28.349523125)
+        "lb" | "lbs" | "pound" | "pounds" => measure(.Mass, "lb", 453.59237)
+        "st" | "stone" => measure(.Mass, "st", 6350.29318)
+        "ms" | "millisecond" | "milliseconds" => measure(.Time, "ms", 0.001)
+        "s" | "sec" | "secs" | "second" | "seconds" => measure(.Time, "s", 1.0)
+        "min" | "mins" | "minute" | "minutes" => measure(.Time, "min", 60.0)
+        "h" | "hr" | "hrs" | "hour" | "hours" => measure(.Time, "h", 3600.0)
+        "d" | "day" | "days" => measure(.Time, "d", 86400.0)
+        "wk" | "week" | "weeks" => measure(.Time, "wk", 604800.0)
+        "b" | "byte" | "bytes" => measure(.Storage, "B", 1.0)
+        "bit" | "bits" => measure(.Storage, "bit", 0.125)
+        "kb" | "kilobyte" | "kilobytes" => measure(.Storage, "KB", 1.0e3)
+        "mb" | "megabyte" | "megabytes" => measure(.Storage, "MB", 1.0e6)
+        "gb" | "gigabyte" | "gigabytes" => measure(.Storage, "GB", 1.0e9)
+        "tb" | "terabyte" | "terabytes" => measure(.Storage, "TB", 1.0e12)
+        "kib" | "kibibyte" | "kibibytes" => measure(.Storage, "KiB", 1024.0)
+        "mib" | "mebibyte" | "mebibytes" => measure(.Storage, "MiB", 1048576.0)
+        "gib" | "gibibyte" | "gibibytes" => measure(.Storage, "GiB", 1073741824.0)
+        "tib" | "tebibyte" | "tebibytes" => measure(.Storage, "TiB", 1099511627776.0)
+        "c" | "°c" | "℃" | "celsius" | "degrees celsius" => measure(.Temperature, "°C", 1.0)
+        "f" | "°f" | "℉" | "fahrenheit" | "degrees fahrenheit" =>
+            .Some(Measure { dimension: .Temperature, symbol: "°F", scale: 5.0 / 9.0, zero: 32.0 })
+        "k" | "kelvin" => .Some(Measure { dimension: .Temperature, symbol: "K", scale: 1.0, zero: 273.15 })
+        "ml" | "milliliter" | "milliliters" | "millilitre" | "millilitres" => measure(.Volume, "mL", 0.001)
+        "cl" | "centiliter" | "centiliters" => measure(.Volume, "cL", 0.01)
+        "dl" | "deciliter" | "deciliters" => measure(.Volume, "dL", 0.1)
+        "l" | "liter" | "liters" | "litre" | "litres" => measure(.Volume, "L", 1.0)
+        "gal" | "gallon" | "gallons" | "us gallon" | "us gallons" => measure(.Volume, "US gal", 3.785411784)
+        "cup" | "cups" | "us cup" | "us cups" => measure(.Volume, "US cups", 0.2365882365)
+        "m/s" | "mps" => measure(.Speed, "m/s", 1.0)
+        "km/h" | "kmh" | "kph" => measure(.Speed, "km/h", 1.0 / 3.6)
+        "mph" => measure(.Speed, "mph", 0.44704)
+        "kn" | "kt" | "knot" | "knots" => measure(.Speed, "kn", 1852.0 / 3600.0)
+        _ => .None
+    }
+}
+
+priv fn quantity(source: str) -> Option<(f64, str)> {
+    let start: u64 = 0
+    while start < source.len() {
+        let b = source.byte(start)
+        if std.text.is_ascii_digit(b) || b == '.' || b == '-' || b == '+' || b == '(' { break }
+        start += 1
+    }
+    if start == source.len() { return .Some((1.0, source.clone())) }
+    let f = Formula { text: source[start..].clone().replace(",", ".").replace("×", "*").replace("÷", "/") }
+    let .Some(value) = expression(mut f, 0, 0) else { return .None }
+    if !std.f64.is_finite(value) { return .None }
+    if start == 0 { return .Some((value, f.text[f.pos..].trim())) }
+    if f.pos != f.text.len() { return .None }
+    .Some((value, source[..start].trim()))
+}
+
+priv fn measures(from: str, to: str, rates: Rates) -> Option<(Measure, Measure)> {
+    if currency(from, rates) is .Some(src) {
+        if currency(to, rates) is .Some(dst) { return .Some((src, dst)) }
+    }
+    let .Some(src) = physical_unit(from) else { return .None }
+    let .Some(dst) = physical_unit(to) else { return .None }
+    if src.dimension != dst.dimension { return .None }
+    .Some((src, dst))
+}
+
+priv fn convert(query: str, rates: Rates) -> Option<Row> {
+    if query.is_empty() || query.len() > 256 { return .None }
+    let q = std.text.lower(query).replace("->", " to ").replace("→", " to ").replace("=", " to ")
+    q = std.text.join(std.text.split_whitespace(q), " ").replace(" into ", " to ").replace(" til ", " to ")
+    if q.starts_with("convert ") { q = q[8..].clone() }
+    let pair = std.text.rsplit_once(q, " to ") catch {
+        std.NotFound {} => std.text.rsplit_once(q, " in ") catch { std.NotFound {} => return .None }
+    }
+    let .Some((amount, name)) = quantity(pair.before) else { return .None }
+    let .Some((src, dst)) = measures(name, pair.after, rates) else { return .None }
+    if src.symbol == dst.symbol { return .None }
+    let value = (amount - src.zero) * src.scale / dst.scale + dst.zero
+    if !std.f64.is_finite(value) { return .None }
+    if dst.dimension == .Temperature && std.f64.abs(value) < 1.0e-12 { value = 0.0 }
+    let money = dst.dimension == .Currency
+    let magnitude = std.f64.abs(value)
+    let answer = ""
+    if magnitude > 1.0e15 || (magnitude != 0.0 && magnitude < 1.0e-8) {
+        std.text.push_f64_shortest(mut answer, value)
+    } else if money && (magnitude == 0.0 || magnitude >= 0.01) {
+        answer = std.text.fmt_f64_fixed(value, 2)
+    } else {
+        std.text.push_f64_trimmed(mut answer, value, 8)
+    }
+    let subtitle = if money { "ECB · ${rates.date}" } else { query.trim() }
+    .Some(Row { title: "$answer ${dst.symbol}", id: move answer, subtitle, kind: .Copy, icon: "calculator" })
+}

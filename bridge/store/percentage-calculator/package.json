@@ -1,0 +1,33 @@
+{
+  "name": "percentage-calculator",
+  "title": "Percentage Calculator",
+  "description": "Compare two values by percentage, difference and change.",
+  "icon": "logo_resized.png",
+  "author": "theapache64",
+  "license": "MIT",
+  "categories": [
+    "Developer Tools"
+  ],
+  "commands": [
+    {
+      "name": "percentage-calculator",
+      "title": "Percentage Calculator",
+      "description": "Compare two values by percentage, difference and change.",
+      "mode": "view",
+      "arguments": [
+        {
+          "name": "value1",
+          "placeholder": "First value",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "value2",
+          "placeholder": "Second value",
+          "type": "text",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

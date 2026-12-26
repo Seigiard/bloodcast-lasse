@@ -1,0 +1,31 @@
+{
+  "name": "dice-and-coin",
+  "title": "Dice & Coin",
+  "description": "Flip a coin or roll a six-sided die.",
+  "icon": "dice.png",
+  "author": "yonbergman",
+  "contributors": [
+    "xmok"
+  ],
+  "license": "MIT",
+  "categories": [
+    "Data",
+    "Fun"
+  ],
+  "commands": [
+    {
+      "name": "toss-coin",
+      "title": "Toss Coin",
+      "description": "Toss a coin and get a random result",
+      "mode": "no-view",
+      "icon": "toss.png"
+    },
+    {
+      "name": "throw-dice",
+      "title": "Throw Dice",
+      "description": "Throw a six sided die and get a random result",
+      "mode": "no-view",
+      "icon": "dice.png"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+namespace bloodcast
+
+priv fn show_settings(mut s: State) needs { Native } {
+    s.window = .Preferences
+    s.visible = false
+    Native.show(0)
+    navigate(mut s, .Home)
+    Native.settings(flag(s.settings.light), flag(s.settings.glass), flag(s.settings.history), s.capabilities | (flag(s.settings.encrypted) << 5))
+}
+
+priv fn welcome(mut s: State) needs { Native } {
+    s.window = .Welcome
+    s.visible = false
+    Native.show(0)
+    navigate(mut s, .Home)
+    Native.welcome(s.capabilities, flag(s.settings.light), flag(s.settings.history), std.path.join(s.assets, "icons/bloodcast.png"))
+}
+
+priv fn show_panel(mut s: State) needs { Native } {
+    s.window = .Panel
+    s.visible = true
+    render(s)
+    Native.show(1)
+}
+
+priv fn update_preference(mut s: State, code: u32, value: bool) {
+    if code == 16 { s.settings.light = value }
+    if code == 17 {
+        s.settings.history = value
+        if !value {
+            if s.settings.encrypted || s.vault_ready || !s.vault_pending.is_empty() { clear_vault(mut s) }
+            s.clips.clear()
+            s.pinned_clips.clear()
+            s.media.clear()
+            s.last_clip = ""
+        }
+    }
+    if code == 18 { s.settings.glass = value }
+    s.save = true
+}

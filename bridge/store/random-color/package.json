@@ -1,0 +1,36 @@
+{
+  "name": "random-color",
+  "title": "Random Color",
+  "description": "Copy a random pastel hex color.",
+  "icon": "icon.png",
+  "author": "srcrip",
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "random-color",
+      "title": "Copy Random Color",
+      "description": "Get a random color, copy it to your clipboard, or paste it into the current app.",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "data": [
+        {
+          "title": "Paste to Active App",
+          "value": "paste"
+        },
+        {
+          "title": "Copy to Clipboard",
+          "value": "copy"
+        }
+      ],
+      "default": "copy",
+      "description": "The primary action to perform on a selected color.",
+      "name": "primaryAction",
+      "required": false,
+      "title": "Primary Action",
+      "type": "dropdown"
+    }
+  ]
+}

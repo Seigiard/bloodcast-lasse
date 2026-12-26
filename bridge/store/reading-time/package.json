@@ -1,0 +1,30 @@
+{
+  "name": "reading-time",
+  "title": "Reading Time",
+  "description": "Count words and estimate reading time for text on the clipboard.",
+  "icon": "command-icon.png",
+  "author": "fromserg",
+  "license": "MIT",
+  "categories": [
+    "Productivity"
+  ],
+  "commands": [
+    {
+      "name": "clipboard-reading-time",
+      "title": "Clipboard Reading Time",
+      "subtitle": "Reading Time",
+      "description": "Count words and estimate reading time for text on the clipboard.",
+      "mode": "view",
+      "preferences": [
+        {
+          "name": "readingSpeed",
+          "type": "textfield",
+          "required": false,
+          "title": "Reading Speed (WPM)",
+          "description": "Words per minute used for reading time",
+          "default": "200"
+        }
+      ]
+    }
+  ]
+}

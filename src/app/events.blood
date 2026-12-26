@@ -1,0 +1,130 @@
+namespace bloodcast
+
+priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Clock } {
+    let kind = event & 255
+    let index = (event >> 8).to_u64()
+    if kind == 0 { return }
+    if kind == 11 { s.quit = true; return }
+    if s.window == .Welcome {
+        if kind == 24 || kind == 25 {
+            if kind == 24 {
+                update_preference(mut s, 16, (index & 1) != 0)
+                update_preference(mut s, 17, (index & 2) != 0)
+                if (index & 4) != 0 { open_store(mut s) }
+            }
+            s.settings.onboarded = true
+            s.save = true
+            show_panel(mut s)
+        }
+        return
+    }
+    if s.window == .Shortcut { shortcut_event(mut s, kind, index, text); return }
+    if s.window == .Editor {
+        if kind == 22 && index <= text.len {
+            let content = std.text.from_utf8_lossy(text[0..index])
+            if !content.trim().is_empty() {
+                save_note(mut s, content) catch { std.sys.IoError { .. } => {
+                    let _ = Native.confirm("Couldn’t save the note", "Check disk space and folder permissions. The draft will reopen.", "Return to Note", 0)
+                    Native.editor(content, flag(s.editing.is_empty()))
+                    return
+                } }
+            }
+        } else if kind != 23 { return }
+        s.editing = ""
+        s.original = ""
+        show_panel(mut s)
+        return
+    }
+    if s.window == .Preferences {
+        if kind >= 16 && kind <= 18 { update_preference(mut s, kind, index == 1) }
+        if kind == 19 && !open_path(std.path.join(s.data, "extensions"), false, false) {
+            s.notice = "Couldn’t open extensions folder"
+        }
+        if kind == 20 { reload(mut s) }
+        if kind == 21 { show_panel(mut s) }
+        return
+    }
+    if kind == 34 {
+        let id = ""
+        for b in s.settings.bindings { if b.slot.to_u64() == index { id = b.id.clone(); break } }
+        if id.is_empty() { return }
+        navigate(mut s, .Home)
+        for i in 0..s.rows.len() {
+            if s.rows[i].id != id { continue }
+            s.selected = i
+            launch(mut s, 0)
+            if s.reload_files { read_folder(mut s) }
+            if !s.hide && !s.visible && s.window == .Panel { show_panel(mut s) }
+            s.changed = true
+            break
+        }
+        return
+    }
+    if kind == 9 {
+        if !s.visible { s.visible = true; render(s); Native.show(1) }
+        else { s.hide = true }
+        return
+    }
+    if !s.visible { return }
+    if kind == 10 { s.hide = s.hotkey && !s.auth; return }
+    if kind == 1 && index <= text.len {
+        if s.page == .Ask && (s.asking || !s.answer.is_empty()) { navigate(mut s, .Ask) }
+        s.query = std.text.from_utf8_lossy(text[0..index])
+        s.notice = ""
+        if s.page == .Store { query_market(mut s, false) }
+        if s.page == .Files { s.restore_file = ""; schedule_search(mut s) }
+        else { refresh(mut s) }
+    }
+    if kind == 2 || kind == 3 {
+        let count = if s.columns > 0 { s.columns } else { 1u64 }
+        for _ in 0..count { step(mut s, kind == 2) }
+    }
+    if kind == 35 || kind == 36 { step(mut s, kind == 36) }
+    if kind == 5 { back(mut s) }
+    if kind == 7 && !filters(s.page).is_empty() {
+        s.filter = (s.filter + 1) % filters(s.page).len()
+        if s.page == .Store { query_market(mut s, false) }
+        if s.page == .Files { schedule_search(mut s) } else { refresh(mut s) }
+    }
+    if kind == 32 && index < filters(s.page).len() {
+        s.filter = index
+        if s.page == .Store { query_market(mut s, false) }
+        if s.page == .Files { schedule_search(mut s) } else { refresh(mut s) }
+    }
+    if kind == 26 && (s.page == .Home || s.page == .Notes) { notes_command(mut s, "create"); return }
+    if kind == 26 && (s.page == .Snippets || s.page == .Quicklinks) {
+        let id = if s.page == .Snippets { "create-snippet" } else { "create-quicklink" }
+        shortcut_command(mut s, id)
+        return
+    }
+    if kind == 31 { s.hide = true; return }
+    if kind == 37 && index < 3 && s.page == .Store { s.market_platform = index; refresh(mut s) }
+    if kind >= 27 && kind <= 30 && s.selected < s.rows.len() {
+        let labels = actions(s)
+        for i in 0..labels.len() {
+            let label = labels[i]
+            let pin = kind == 27 && (label.starts_with("Pin ") || label.starts_with("Unpin "))
+            let favorite = kind == 28 && label.ends_with("Favorites")
+            let copy = kind == 29 && label.starts_with("Copy")
+            let delete = kind == 30 && (label == "Delete Entry" || label == "Delete Note…" || label == "Delete Snippet…" || label == "Delete Quicklink…")
+            if pin || favorite || copy || delete { launch(mut s, i); break }
+        }
+    }
+    if kind == 8 { show_settings(mut s); return }
+    if kind == 12 || kind == 14 || kind == 15 {
+        if index >= s.rows.len() { return }
+        s.selected = index
+    }
+    if kind == 6 || kind == 15 || kind == 33 {
+        let names = if kind == 33 { filters(s.page) } else { actions(s) }
+        let filter = flag(kind == 33)
+        for i in 0..names.len() { Native.action(i.to_u32(), names[i], filter) }
+        if !names.is_empty() { Native.menu(filter) }
+    }
+    if kind == 4 || kind == 12 || kind == 13 {
+        launch(mut s, if kind == 13 { index } else { 0 })
+    }
+    if s.reload_files { read_folder(mut s) }
+    if s.page == .Store { load_artwork(mut s) }
+    s.changed = true
+}

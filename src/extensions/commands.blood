@@ -1,0 +1,23 @@
+namespace bloodcast
+
+priv fn start_command(mut s: State) {
+    let args = std.json.encode(s.args)
+    s.args.clear()
+    s.page = .Plugin
+    s.plugin_loading = true
+    s.query = ""
+    s.rows.clear()
+    s.notice = "Loading…"
+    s.outbox.push("{\"op\":\"run\",\"id\":${std.json.encode(s.command)},\"args\":$args}")
+}
+
+priv fn submit_field(mut s: State) {
+    let field = s.fields[s.field]
+    if s.query.is_empty() && field.required { s.notice = "Enter a value to continue"; return }
+    if !s.query.is_empty() { s.args.insert(field.name.clone(), s.query.clone()) }
+    s.query = ""
+    s.field += 1
+    s.notice = ""
+    if s.field == s.fields.len() { start_command(mut s) }
+    else { refresh(mut s) }
+}

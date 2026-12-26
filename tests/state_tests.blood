@@ -1,0 +1,78 @@
+namespace bloodcast
+
+test "the launcher filters, wraps and backs out one level at a time" {
+    let s = State { home: "/me", assets: ".", data: ".", catalog: builtins() }
+    refresh(mut s)
+    step(mut s, false)
+    assert s.selected == s.rows.len() - 1
+    step(mut s, true)
+    assert s.selected == 0
+    navigate(mut s, .Calculator)
+    s.query = "128 * 1.25"
+    refresh(mut s)
+    assert s.rows[0].id == "160"
+    back(mut s)
+    assert s.query == "" && s.page == .Calculator
+    back(mut s)
+    assert s.page == .Home && !s.hide
+    back(mut s)
+    assert s.hide
+}
+
+test "extension responses replace rows without changing the command index" {
+    let s = State { home: "/me", assets: ".", data: "." }
+    request_list(mut s)
+    receive(mut s, "{\"items\":[{\"id\":\"symbols/search\",\"title\":\"Search Symbols\",\"mode\":\"view\"}]}")
+    assert !s.listing && s.rows.len() == 1 && s.rows[0].kind == .Extension
+    navigate(mut s, .Plugin)
+    s.plugin = "Search Symbols"
+    receive(mut s, "{\"items\":[{\"title\":\"ø\",\"actions\":[\"Copy\",\"Open\"]}],\"placeholder\":\"Filter\"}")
+    assert actions(s) == ["Copy", "Open"]
+    assert s.placeholder == "Filter"
+    receive(mut s, "{\"done\":true,\"message\":\"Finished\"}")
+    assert s.page == .Home && s.notice == "Finished"
+}
+
+test "a missing extensions host is not fatal to built-in search" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Process.Test } {
+        let s = State { home: "/me", assets: "/missing", data: ".", catalog: builtins() }
+        let host = start_bridge(mut s)
+        match move host {
+            .None => {}
+            .Some(child) => { std.sys.PipeChild.abort(move child); assert false }
+        }
+        s.query = "clip"
+        refresh(mut s)
+        assert s.rows[0].id == "clipboard"
+    }
+}
+
+test "text arguments are checked and passed as data to the worker" {
+    let s = State { home: ".", assets: ".", data: ".", page: .Arguments, command: "demo/find", fields: [
+        Argument { name: "term", placeholder: "Search", required: true },
+        Argument { name: "category", placeholder: "Filter", required: false },
+    ] }
+    refresh(mut s)
+    submit_field(mut s)
+    assert s.outbox.is_empty() && s.field == 0
+    s.query = "a\"b"
+    submit_field(mut s)
+    assert s.field == 1 && s.query.is_empty()
+    submit_field(mut s)
+    assert s.page == .Plugin
+    assert s.outbox[0] == "{\"op\":\"run\",\"id\":\"demo/find\",\"args\":{\"term\":\"a\\\"b\"}}"
+}
+
+test "native settings persist without saving clipboard contents" {
+    let s = State { home: ".", assets: ".", data: "." }
+    update_preference(mut s, 16, true)
+    update_preference(mut s, 17, true)
+    update_preference(mut s, 18, false)
+    s.clips.push("sample copied text")
+    let saved = std.json.encode(s.settings)
+    assert !saved.contains("sample copied text")
+    let restored = std.json.decode<Settings>(saved)?
+    assert restored.history && restored.light && !restored.glass
+    update_preference(mut s, 17, false)
+    assert s.clips.is_empty() && s.save
+}
