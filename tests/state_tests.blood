@@ -36,7 +36,7 @@ test "extension responses replace rows without changing the command index" {
 test "a missing extensions host is not fatal to built-in search" {
     provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Process.Test } {
         let s = State { home: "/me", assets: "/missing", data: ".", catalog: builtins() }
-        let host = start_bridge(mut s, "node")
+        let host = start_bridge(mut s, ["/missing/Bridge"])
         match move host {
             .None => {}
             .Some(child) => { std.sys.PipeChild.abort(move child); assert false }

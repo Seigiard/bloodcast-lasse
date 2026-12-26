@@ -12,4 +12,4 @@ The file `clipboard.vault` uses AES-256-GCM with a fresh random nonce per write.
 
 `await ocr({ png })` accepts a base64 PNG without a data URL prefix. Install Tesseract with English data on the launcher’s `PATH`. The helper sends at most 4 MiB via stdin, waits up to 15 seconds and returns `{ text }` or `{ error }`. Output is limited to 256 KiB. It doesn’t use a network service or save an image file.
 
-Run `node --test test/vault.test.cjs test/ocr.test.cjs` from `bridge/`. The vault tests use an in-memory credential mock. The real OCR test runs when Tesseract and its English data are available.
+Run `bun test test/vault.test.cjs test/ocr.test.cjs` from `bridge/`. The vault tests use an in-memory credential mock. The real OCR test runs when Tesseract and its English data are available.

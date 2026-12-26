@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createInterface } = require("node:readline");
 const test = require("node:test");
+const bridge = require("./bridge.cjs");
 const { crc32, deflateRawSync } = require("node:zlib");
 const releases = require("../releases.cjs");
 
@@ -82,7 +83,7 @@ test("installs a ZIP without evaluating it and runs both prebuilt modes through 
   const { dir, root, extension, fetch } = fixture(t);
   const marker = path.join(dir, "marker");
   const state = path.join(dir, "state");
-  const host = spawn(process.execPath, [path.resolve(__dirname, "../host.cjs"), root, state],
+  const host = spawn(bridge.command, bridge.args(root, state),
     { env: { ...process.env, RUN_MARKER: marker } });
   t.after(() => host.stdin.end());
   const lines = createInterface({ input: host.stdout })[Symbol.asyncIterator]();

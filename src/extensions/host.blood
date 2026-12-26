@@ -28,24 +28,16 @@ priv fn pump(mut s: State, mut child: std.sys.PipeChild, mut buffer: std.bytes.B
     true
 }
 
-priv fn runtime_folder(s: State) -> str needs { std.sys.Fs } {
-    let script = std.sys.Fs.read_text(std.path.join(s.assets, "bridge/runtime.sh")) ?? ""
-    let node = ""
-    let esbuild = ""
-    for line in script.lines() {
-        if line.starts_with("node=") { node = line[5..].clone() }
-        if line.starts_with("esbuild=") { esbuild = line[8..].clone() }
-    }
-    std.path.join(s.data, "runtime/$node-$esbuild")
-}
-
-priv fn node_path(s: State) -> str needs { std.sys.Env, std.sys.Fs } {
-    if std.sys.Env.var("BLOODCAST_NODE") is .Some(node) { return node }
-    let built = std.sys.Fs.read_text(std.path.join(s.assets, "node-path")) ?? ""
-    if !built.is_empty() { return built.trim() }
-    if !(std.os.target() is .MacOs) { return "node" }
-    let folder = runtime_folder(s)
-    if std.sys.Fs.exists(std.path.join(folder, "ready")) ?? false { std.path.join(folder, "bin/node") } else { "" }
+// The command that runs extensions, or nothing when it still has to be downloaded.
+priv fn bridge_command(s: State) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if std.sys.Env.var("BLOODCAST_BRIDGE") is .Some(path) { return [path] }
+    if !(std.os.target() is .MacOs) { return ["bun", std.path.join(s.assets, "bridge/bridge.cjs")] }
+    let built = helper_path("Bridge")
+    if !built.is_empty() { return [built] }
+    let lines = (std.sys.Fs.read_text(std.path.join(s.assets, "bridge/download.txt")) ?? "").trim().split("\n")
+    if lines.len() != 2 { return [] }
+    let path = std.path.join(s.data, "runtime/${lines[1]}/Bridge")
+    if std.sys.Fs.exists(path) ?? false { [path] } else { [] }
 }
 
 priv fn fetch_runtime(mut s: State) {
@@ -55,10 +47,10 @@ priv fn fetch_runtime(mut s: State) {
     request_job(mut s, move Job { kind: "runtime", argv: ["/bin/sh", std.path.join(s.assets, "bridge/runtime.sh"), std.path.join(s.data, "runtime")], seconds: 900 })
 }
 
-priv fn start_bridge(mut s: State, node: str) -> Option<std.sys.PipeChild> needs { std.sys.Process, std.sys.Fs } {
-    let script = std.path.join(s.assets, "bridge/host.cjs")
-    if !(std.sys.Fs.exists(script) ?? false) { return .None }
-    let command = std.sys.argv_command([node.clone(), script, std.path.join(s.data, "extensions"), std.path.join(s.data, "storage")])
+priv fn start_bridge(mut s: State, move argv: Vec<str>) -> Option<std.sys.PipeChild> needs { std.sys.Process } {
+    if argv.is_empty() { return .None }
+    for folder in [std.path.join(s.data, "extensions"), std.path.join(s.data, "storage"), std.path.join(s.assets, "bridge/store")] { argv.push(folder.clone()) }
+    let command = std.sys.argv_command(argv)
     command.stdout = .Capture
     command.stderr = .Inherit
     let child = std.sys.spawn_stdin(command) catch { std.sys.IoError { .. } => return .None }

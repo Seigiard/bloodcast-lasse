@@ -11,9 +11,9 @@ priv struct Job {
 
 priv fn lane(kind: str) -> u64 { match kind { "runtime" => 0, "read" => 1, _ => 2 } }
 
-priv fn assistant_path() -> str needs { std.sys.Process, std.sys.Fs } {
+priv fn helper_path(name: str) -> str needs { std.sys.Process, std.sys.Fs } {
     let exe = std.sys.Process.self_path() catch { std.sys.IoError { .. } => return "" }
-    let helper = std.path.join(std.path.parent(exe) ?? "", "Assistant")
+    let helper = std.path.join(std.path.parent(exe) ?? "", name)
     if std.sys.Fs.exists(helper) ?? false { helper } else { "" }
 }
 

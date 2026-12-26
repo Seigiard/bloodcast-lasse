@@ -103,7 +103,7 @@ Bloodcast asks before it sends anything to the cloud, and local questions never 
 
 ## Extensions
 
-You choose whether to use Raycast extensions the first time you open Bloodcast, and you can change it in Settings. With them off, the Store and extension commands are hidden. On a Mac, the first use downloads Node and esbuild, about 35 MB, into `~/.bloodcast/runtime`. Turning extensions off removes that download, unless your clipboard history is encrypted, because that needs Node too.
+You choose whether to use Raycast extensions the first time you open Bloodcast, and you can change it in Settings. With them off, the Store and extension commands are hidden. On a Mac, the first use downloads the part that runs them, about 20 MB, into `~/.bloodcast/runtime`. Turning extensions off removes that download, unless your clipboard history is encrypted, because that needs it too.
 
 Open **Store** to search Raycast's catalog. Return shows the details, and Return again installs after you confirm. `⌘K` has the source, the original listing and uninstall. Uninstalling keeps the extension's settings, and Bloodcast won't remove a copy you've changed.
 

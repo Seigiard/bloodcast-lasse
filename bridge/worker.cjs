@@ -4,24 +4,21 @@ const fs = require("node:fs");
 const setup = require("./state.cjs");
 const native = require("./native.cjs");
 
-function bundle(entry) {
-  const { outputFiles } = require("esbuild").buildSync({
-    entryPoints: [entry],
-    bundle: true,
-    platform: "node",
-    target: "node22",
+async function bundle(entry) {
+  const { success, outputs } = await Bun.build({
+    entrypoints: [entry],
+    target: "node",
     format: "cjs",
-    jsx: "automatic",
-    external: ["@raycast/api", "react"],
-    write: false,
-    logLevel: "silent",
+    external: ["@raycast/api", "react", "react/*"],
+    throw: false,
   });
-  return outputFiles[0].text;
+  if (!success) throw new Error("Bundle failed.");
+  return outputs[0].text();
 }
 
 const wrap = (text) => new Function("require", "module", "exports", "__filename", "__dirname", text);
 
-function compile(entry, built) {
+async function compile(entry, built) {
   if (built) {
     try {
       return wrap(fs.readFileSync(entry, "utf8"));
@@ -29,18 +26,21 @@ function compile(entry, built) {
       if (!(error instanceof SyntaxError)) throw error;
     }
   }
-  return wrap(bundle(entry));
+  return wrap(await bundle(entry));
 }
 
-function load(entry, api, built) {
+async function load(entry, api, built) {
   const local = createRequire(entry);
   function resolve(id) {
     if (id === "@raycast/api") return api;
-    if (id === "react" || id.startsWith("react/")) return require(id);
+    if (id === "react") return require("react");
+    if (id === "react/jsx-runtime") return require("react/jsx-runtime");
+    if (id === "react/jsx-dev-runtime") return require("react/jsx-dev-runtime");
+    if (id === "react/compiler-runtime") return require("react/compiler-runtime");
     return local(id);
   }
   resolve.resolve = local.resolve;
-  const source = compile(entry, built);
+  const source = await compile(entry, built);
   const mod = { exports: {} };
   source(resolve, mod, mod.exports, entry, path.dirname(entry));
   return mod.exports.default ?? mod.exports;
@@ -129,7 +129,7 @@ async function start(context) {
   };
   let Command;
   try {
-    Command = load(entry, api, context.release);
+    Command = await load(entry, api, context.release);
   } catch {
     return fail("Could not load command. Check its source, dependencies and supported APIs.");
   }

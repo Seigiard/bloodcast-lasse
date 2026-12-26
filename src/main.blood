@@ -17,7 +17,7 @@ priv fn run() -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process, st
     let prefs = std.sys.Fs.read_text(std.path.join(data, "settings.json")) ?? ""
     let settings = std.json.decode<Settings>(prefs) ?? Settings {}
     let s = State { home, data, assets, settings, catalog: applications(home) }
-    s.bridge = std.sys.Fs.exists(std.path.join(s.assets, "bridge/host.cjs")) ?? false
+    s.bridge = std.sys.Fs.exists(std.path.join(s.assets, "bridge/store")) ?? false
     discover(mut s)
     refresh(mut s)
     let flags = Native.open()

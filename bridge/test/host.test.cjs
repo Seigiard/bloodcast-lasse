@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createInterface } = require("node:readline");
 const test = require("node:test");
+const bridge = require("./bridge.cjs");
 
 function fixture(t, sources, manifest = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-"));
@@ -27,7 +28,7 @@ function fixture(t, sources, manifest = {}) {
     })),
     ...manifest,
   }));
-  const host = spawn(process.execPath, [path.resolve(__dirname, "../host.cjs"), root, state], {
+  const host = spawn(bridge.command, bridge.args(root, state), {
     cwd: dir,
     env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, WAYLAND_DISPLAY: "" },
   });

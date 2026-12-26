@@ -133,12 +133,12 @@ priv fn event_loop(mut s: State)
                 if s.outbox.is_empty() { child = .None }
                 else {
                     buffer.clear()
-                    let node = node_path(s)
-                    if node.is_empty() {
+                    let bridge = bridge_command(s)
+                    if bridge.is_empty() {
                         child = .None
                         if !s.fetching { fetch_runtime(mut s) }
                     } else {
-                        match start_bridge(mut s, node) {
+                        match start_bridge(mut s, move bridge) {
                             .Some(c) => child = .Some(move c)
                             .None => { child = .None; host_error(mut s) }
                         }
@@ -234,6 +234,6 @@ priv fn host_error(mut s: State) {
     s.vault_pending = ""
     s.vault_ready = false
     if s.page == .Plugin || s.page == .Ask { navigate(mut s, .Home) }
-    s.notice = "Check the Node runtime and try again"
+    s.notice = if std.os.target() is .MacOs { "Extension support stopped. Try again." } else { "Install Bun 1.5 or newer and try again." }
     s.changed = true
 }

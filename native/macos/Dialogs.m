@@ -138,7 +138,7 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
         }
         NSButton *open = [NSButton buttonWithTitle:@"Open Folder…" target:app action:@selector(button:)];
         open.tag = 19;
-        preferenceRow(body, 262, @"Raycast extensions", (flags & 256) ? @"Turning off hides them and removes about 160 MB." : @"Adds the Store. Downloads about 35 MB.", preferenceSwitch(@"Raycast extensions", 39, flags & 256));
+        preferenceRow(body, 262, @"Raycast extensions", (flags & 256) ? @"Turning off hides them and removes about 65 MB." : @"Adds the Store. Downloads about 20 MB.", preferenceSwitch(@"Raycast extensions", 39, flags & 256));
         preferenceRow(body, 322, @"Extensions folder", nil, open);
         NSButton *refresh = [NSButton buttonWithTitle:@"Refresh" target:app action:@selector(button:)];
         refresh.tag = 20;

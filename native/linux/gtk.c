@@ -1399,7 +1399,7 @@ static GtkWidget *history_control(GtkWidget *box, uint32_t history) {
 static GtkWidget *extensions_control(GtkWidget *box, uint32_t flags) {
     GtkWidget *toggle = gtk_switch_new();
     gtk_switch_set_active(GTK_SWITCH(toggle), (flags & 256) != 0);
-    preference(box, "Raycast extensions", "Adds the Raycast Store. Needs Node 22 or newer.", toggle);
+    preference(box, "Raycast extensions", "Adds the Raycast Store. Needs Bun 1.5 or newer.", toggle);
     return toggle;
 }
 

@@ -48,13 +48,20 @@ jobs:
         with:
           cache: 'false'
 
+      - name: Install Bun
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bun.zip" https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip
+          echo "f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67  $RUNNER_TEMP/bun.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+
       - name: Test
         run: |
           blood check
           blood test
           blood lint bloodcast
-          npm ci --prefix bridge --ignore-scripts --no-audit --no-fund --no-bin-links
-          npm test --prefix bridge
+          bun install --cwd bridge --frozen-lockfile --ignore-scripts
+          (cd bridge && bun test)
 
       - name: Import signing credentials
         env:

@@ -23,7 +23,7 @@ test "local usage breaks ties and exact aliases outrank other matches" {
     assert !std.json.encode(s.settings).contains("proj")
 }
 
-test "manifest-only indexing lists commands without starting Node" {
+test "manifest-only indexing lists commands without starting the bridge" {
     provide { std.sys.MemFs } {
         let s = State { home: ".", data: "/data", assets: "." }
         let path = "/data/extensions/sample"

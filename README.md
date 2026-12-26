@@ -34,7 +34,7 @@ Extensions run as you, not in a sandbox, so only install ones you trust. The [br
 
 - `src/` is the app itself, all Blood
 - `native/` draws the windows on each platform
-- `bridge/` is the Node process that runs Raycast extensions
+- `bridge/` runs Raycast extensions on Bun
 - `tests/` has the Blood tests
 
 Icons are from [Lunicons](https://lunicons.app).

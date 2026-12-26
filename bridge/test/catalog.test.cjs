@@ -1,4 +1,5 @@
 const test = require("node:test");
+const bridge = require("./bridge.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -27,7 +28,7 @@ test("installed calculators, converters and reference commands run offline", {
     fs.writeFileSync(path.join(dir, program), `#!/bin/sh
       case "$0 $*" in *pbpaste*|*-out*) cat "$TEST_CLIP";; *) cat > "$TEST_CLIP";; esac`, { mode: 0o700 });
   }
-  const host = spawn(process.execPath, [path.resolve(__dirname, "../host.cjs"), root, state], {
+  const host = spawn(bridge.command, bridge.args(root, state), {
     env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TEST_CLIP: clipboard, WAYLAND_DISPLAY: "" },
   });
   t.after(() => host.stdin.end());

@@ -23,10 +23,25 @@ fetch() {
 fetch sparkle "https://github.com/sparkle-project/Sparkle/releases/download/$sparkle/Sparkle-$sparkle.tar.xz" "$sparkle_sha"
 
 ./mac-app
-# Node and esbuild are most of the size and only extensions need them, so the
-# app downloads them the first time something does. See bridge/runtime.sh.
-rm "$app/Contents/Resources/node-path"
-rm -r "$app/Contents/Resources/bridge/node_modules/@esbuild"
+# Only extensions need the compiled bridge and it is most of the size, so the
+# app downloads it the first time something does. See bridge/runtime.sh.
+mkdir "$work/bridge" "$work/extensions" "$work/storage"
+mv "$app/Contents/MacOS/Bridge" "$work/bridge/Bridge"
+{ cat bridge/BUN-LICENSE.md; for file in bridge/node_modules/*/LICENSE bridge/node_modules/@*/*/LICENSE; do printf '\n\n%s\n\n' "$(dirname "${file#bridge/node_modules/}")"; cat "$file"; done; } > "$work/bridge/LICENSES.txt"
+args=(--force --sign "$APPLE_SIGN_IDENTITY" --options runtime --timestamp)
+[[ -z "${APPLE_SIGNING_KEYCHAIN:-}" ]] || args+=(--keychain "$APPLE_SIGNING_KEYCHAIN")
+codesign "${args[@]}" --entitlements native/macos/Bridge.entitlements "$work/bridge/Bridge"
+ditto -c -k "$work/bridge" "$work/bridge.zip"
+./scripts/macos/notarize.sh "$work/bridge.zip"
+echo '{"op":"store"}' | "$work/bridge/Bridge" "$work/extensions" "$work/storage" "$app/Contents/Resources/bridge/store" > "$work/reply"
+grep -q '"uuid-generator"' "$work/reply" || { echo "The extension bridge didn't answer." >&2; exit 1; }
+rm -rf "$out"
+mkdir -p "$out"
+bridge=Bloodcast-extensions-macos-arm64.tar.xz
+tar -cJf "$out/$bridge" -C "$work/bridge" Bridge LICENSES.txt
+printf '%s\n%s\n' "https://github.com/lassejlv/bloodcast/releases/download/v$version/$bridge" \
+    "$(shasum -a 256 "$out/$bridge" | cut -d ' ' -f 1)" > "$app/Contents/Resources/bridge/download.txt"
+
 mkdir -p "$app/Contents/Frameworks" "$app/Contents/Resources/licenses"
 ditto "$work/sparkle/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 # Only sandboxed apps use Sparkle's XPC services, and only Xcode uses its headers.
@@ -38,16 +53,16 @@ find "$app/Contents/Frameworks" -type f -print0 | while IFS= read -r -d '' file;
 done
 cp "$work/sparkle/LICENSE" "$app/Contents/Resources/licenses/Sparkle.txt"
 ./scripts/macos/sign.sh "$app"
-mkdir "$work/extensions" "$work/storage"
-"$app/Contents/Resources/bridge/runtime.sh" "$work/runtime"
-echo '{"op":"list"}' | "$work"/runtime/*/bin/node "$app/Contents/Resources/bridge/host.cjs" "$work/extensions" "$work/storage" > "$work/reply"
-grep -q '"items"' "$work/reply" || { echo "The extension host didn't answer." >&2; exit 1; }
 
-rm -rf "$out"
-mkdir -p "$out" "$work/dmg"
+mkdir "$work/dmg"
 ditto "$app" "$work/dmg/Bloodcast.app"
 ln -s /Applications "$work/dmg/Applications"
-hdiutil create -volname Bloodcast -srcfolder "$work/dmg" -format ULMO "$out/$name.dmg"
+# hdiutil sometimes reports "Resource busy" while macOS still scans the new files.
+for try in 1 2 3 4 5; do
+    hdiutil create -ov -volname Bloodcast -srcfolder "$work/dmg" -format ULMO "$out/$name.dmg" && break
+    [[ $try != 5 ]] || exit 1
+    sleep $((try * 5))
+done
 args=(--sign "$APPLE_SIGN_IDENTITY" --timestamp)
 [[ -z "${APPLE_SIGNING_KEYCHAIN:-}" ]] || args+=(--keychain "$APPLE_SIGNING_KEYCHAIN")
 codesign "${args[@]}" "$out/$name.dmg"
@@ -57,5 +72,5 @@ ditto -c -k --keepParent "$app" "$out/$name.zip"
 signature=$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$work/sparkle/bin/sign_update" --ed-key-file - -p "$out/$name.zip")
 python3 scripts/macos/appcast.py "$version" "$out/$name.zip" "$signature" > "$out/appcast.xml"
 xmllint --noout "$out/appcast.xml"
-(cd "$out" && shasum -a 256 "$name.dmg" "$name.zip" > SHA256SUMS.txt)
+(cd "$out" && shasum -a 256 "$name.dmg" "$name.zip" "$bridge" > SHA256SUMS.txt)
 echo "Built Bloodcast $version in $out"

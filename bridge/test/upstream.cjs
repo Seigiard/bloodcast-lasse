@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createInterface } = require("node:readline");
 const test = require("node:test");
+const bridge = require("./bridge.cjs");
 
 const extensions = process.env.BRIDGE_UPSTREAM;
 const enabled = extensions && process.platform === "linux" && process.env.DISPLAY;
@@ -12,7 +13,7 @@ test("pinned upstream commands with an isolated X11 clipboard", {
   skip: !enabled, timeout: 15000,
 }, async (t) => {
   const state = fs.mkdtempSync(path.join(os.tmpdir(), "upstream-"));
-  const child = spawn(process.execPath, [path.resolve(__dirname, "../host.cjs"), extensions, state], {
+  const child = spawn(bridge.command, bridge.args(extensions, state), {
     env: { ...process.env, WAYLAND_DISPLAY: "" },
   });
   const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

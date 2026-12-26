@@ -40,7 +40,7 @@ priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.P
     s.asking = true
     s.ask_id += 1
     if row.id == "apple" {
-        request_job(mut s, move Job { kind: "ask", argv: [assistant_path(), "ask"], input: std.bytes.of_str(s.query), seq: s.ask_id, seconds: 60 })
+        request_job(mut s, move Job { kind: "ask", argv: [helper_path("Assistant"), "ask"], input: std.bytes.of_str(s.query), seq: s.ask_id, seconds: 60 })
         ask_rows(mut s)
         return
     }

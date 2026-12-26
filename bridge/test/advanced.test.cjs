@@ -1,10 +1,11 @@
 const assert = require("node:assert/strict");
-const { fork } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const bridge = require("./bridge.cjs");
 
 function project(t, source, manifest = {}, command = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-advanced-"));
@@ -16,7 +17,7 @@ function project(t, source, manifest = {}, command = {}) {
   fs.writeFileSync(entry, source);
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   function worker(configure = false) {
-    const child = fork(path.resolve(__dirname, "../worker.cjs"), [], {
+    const child = spawn(bridge.command, bridge.worker, {
       cwd: dir,
       stdio: ["ignore", "ignore", "ignore", "ipc"],
       env: { ...process.env, NODE_ENV: "production" },

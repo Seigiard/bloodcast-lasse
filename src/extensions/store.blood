@@ -10,7 +10,7 @@ priv fn category(id: str) -> str {
 }
 
 priv fn store_request(mut s: State, op: str) {
-    if !s.bridge { s.notice = "Extension host unavailable. Check Node and restart Bloodcast."; return }
+    if !s.bridge { s.notice = "Extension support isn’t running. Restart Bloodcast and try again."; return }
     if s.store_busy { return }
     s.store_busy = true
     s.outbox.push("{\"op\":\"$op\",\"id\":${std.json.encode(s.product)}}")

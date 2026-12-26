@@ -1210,7 +1210,7 @@ static void preferences(int y, uint32_t light, uint32_t history, uint32_t flags,
     setting(0, L"Text, images and files. In memory by default.", 0, 42, y + 59, 336, 20);
     CheckDlgButton(ui.dialog, 17, history ? BST_CHECKED : BST_UNCHECKED);
     setting(39, L"Raycast extensions", BS_AUTOCHECKBOX, 22, y + 84, 356, 22);
-    setting(0, L"Adds the Raycast Store. Needs Node 22 or newer.", 0, 42, y + 107, 336, 20);
+    setting(0, L"Adds the Raycast Store. Needs Bun 1.5 or newer.", 0, 42, y + 107, 336, 20);
     CheckDlgButton(ui.dialog, 39, (flags & 256) ? BST_CHECKED : BST_UNCHECKED);
 }
 

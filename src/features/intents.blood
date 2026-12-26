@@ -165,7 +165,7 @@ priv fn unread(s: State) -> bool {
 }
 
 priv fn read_job(s: State) -> Job needs { std.sys.Process, std.sys.Fs } {
-    Job { kind: "read", argv: [assistant_path(), "read"], input: std.bytes.of_str(s.query.trim()), note: s.query.clone(), seconds: 8 }
+    Job { kind: "read", argv: [helper_path("Assistant"), "read"], input: std.bytes.of_str(s.query.trim()), note: s.query.clone(), seconds: 8 }
 }
 
 priv fn finish_reader(mut s: State, query: str, text: str) {

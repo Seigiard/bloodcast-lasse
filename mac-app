@@ -12,13 +12,11 @@ swiftc -target arm64-apple-macos15 -parse-as-library -O native/macos/Assistant.s
 codesign --force --sign - "$app/Contents/MacOS/Assistant"
 cp icons/*.png "$bin/icons/"
 cp -R data "$bin/"
-cp bridge/*.cjs bridge/runtime.sh "$bin/bridge/"
+cp bridge/runtime.sh "$bin/bridge/"
 cp -R bridge/store "$bin/bridge/"
-cp bridge/package*.json "$bin/bridge/"
-npm ci --prefix "$bin/bridge" --ignore-scripts --no-audit --no-fund --no-bin-links
-# Extensions always run in production mode, so leave out everything else.
-find "$bin/bridge/node_modules" \( -name "*.development.js" -o -name "*.profiling.js" -o -name "*.md" -o -name "*.d.ts" -o -name "*.map" \) -delete
-node -p 'process.execPath' > "$bin/node-path"
+bun install --cwd bridge --frozen-lockfile --ignore-scripts
+bun compile --trim --aot-allow-code-from-disk bridge/bridge.cjs --outfile "$app/Contents/MacOS/Bridge"
+codesign --force --sign - "$app/Contents/MacOS/Bridge"
 cp native/macos/Info.plist "$app/Contents/Info.plist"
 if [ -n "${BLOODCAST_VERSION:-}" ]; then
     plutil -replace CFBundleShortVersionString -string "$BLOODCAST_VERSION" "$app/Contents/Info.plist"

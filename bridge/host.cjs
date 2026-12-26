@@ -1,14 +1,13 @@
 const { fork } = require("node:child_process");
-const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
 const { catalog } = require("./catalog.cjs");
 
-if (process.argv.length !== 4) {
-  console.error("Usage: node bridge/host.cjs <extensions-root> <state-dir>");
+if (process.argv.length < 4) {
+  console.error("Usage: bun bridge/bridge.cjs <extensions-root> <state-dir> [bundled-store]");
   process.exit(1);
 }
-const [root, state] = process.argv.slice(2).map((arg) => path.resolve(arg));
+const [root, state, bundled] = process.argv.slice(2).map((arg) => path.resolve(arg));
 const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 let active;
 let assistant;
@@ -31,12 +30,9 @@ function run(request) {
   const command = catalog(root).get(request.id);
   if (!command) return reply({ error: "Command not found.", done: true });
   const env = { ...process.env, NODE_ENV: "production" };
-  const esbuild = path.join(path.dirname(process.execPath), "esbuild");
-  if (fs.existsSync(esbuild)) env.ESBUILD_BINARY_PATH = esbuild;
   delete env.BLOODCAST_OPENAI_KEY;
   delete env.BLOODCAST_ANTHROPIC_KEY;
-  const child = fork(path.join(__dirname, "worker.cjs"), [], {
-    execArgv: ["--max-semi-space-size=2"],
+  const child = fork(process.argv[1], ["worker"], {
     cwd: command.dir,
     stdio: ["ignore", "ignore", "ignore", "ipc"],
     env,
@@ -99,7 +95,7 @@ input.on("line", (line) => {
       case "store":
       case "install":
       case "uninstall":
-        return Promise.resolve().then(() => require("./store.cjs").store(root, request))
+        return Promise.resolve().then(() => require("./store.cjs").store(root, request, bundled))
           .then((result) => {
             const installed = releases.installed(root);
             market.sync(installed);

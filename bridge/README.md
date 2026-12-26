@@ -1,15 +1,24 @@
 # Bloodcast Raycast bridge
 
-Node 22+ sidecar for discovering and running trusted Raycast extensions. The launcher searches Raycast's online catalog and also ships a [bundled catalog](STORE.md) for offline use. There’s no web view or Raycast installation required.
+Bun 1.5+ sidecar for discovering and running trusted Raycast extensions. The launcher searches Raycast's online catalog and also ships a [bundled catalog](STORE.md) for offline use. There’s no web view or Raycast installation required.
 
 ```sh
 # From the directory containing bridge/
-npm ci --prefix bridge --ignore-scripts
-npm test --prefix bridge
-node bridge/host.cjs "$HOME/.bloodcast/extensions" "$HOME/.bloodcast/state"
+bun install --cwd bridge --frozen-lockfile --ignore-scripts
+(cd bridge && bun test)
+bun bridge/bridge.cjs "$HOME/.bloodcast/extensions" "$HOME/.bloodcast/state"
 ```
 
-Keep the platform-specific esbuild optional dependency installed. Use a separate, private state directory. The two paths are arguments, not hardcoded defaults.
+The Mac app compiles the bridge ahead of time:
+
+```sh
+bun compile --trim --aot-allow-code-from-disk bridge/bridge.cjs --outfile Bridge
+(cd bridge && BRIDGE="$PWD/../Bridge" bun test)
+```
+
+The compiled bridge has no JIT. It interprets extension code, and an extension that replaces built-in methods such as `Array.prototype.push` fails there. Adding missing methods works.
+
+Use a separate, private state directory. The two paths are arguments, not hardcoded defaults.
 
 ## Prepare extensions offline from the launcher
 
@@ -36,7 +45,7 @@ Review the source, manifest, lockfile and dependency tree. If the extension uses
 
 Only `remote-install`, after a native confirmation, downloads a release. It must match the selected public listing and publisher. The bridge only fetches archives from `extensions.raycast-releases.com`, checks archive paths, size and structure, and installs without executing package scripts. Limits are 24 MiB downloaded, 64 MiB unpacked, 16 MiB per file and 2,048 entries. A `.bloodcast-release` receipt distinguishes these root-level JS commands from local source folders. The receipt detects changes; it is not a publisher signature. Uninstall refuses altered copies.
 
-**Trust boundary:** `list` inspects manifests and file metadata; only `run` starts a command. The bridge bundles it in memory with esbuild and runs it in a disposable Node child with the extension folder as its working directory. This separates lifecycle and console output, **not permissions**. Code and dependencies have the user's filesystem, clipboard, process, environment and network access. They can perform side effects, start other processes, or transmit data. Do not point this at unreviewed extensions. The host discards ordinary child stdout/stderr and returns generic runtime errors. Extension-defined rows, details and notifications are intentionally sent to the caller; don't log the protocol.
+**Trust boundary:** `list` inspects manifests and file metadata; only `run` starts a command. The bridge bundles it in memory with Bun and runs it in a disposable child process with the extension folder as its working directory. This separates lifecycle and console output, **not permissions**. Code and dependencies have the user's filesystem, clipboard, process, environment and network access. They can perform side effects, start other processes, or transmit data. Do not point this at unreviewed extensions. The host discards ordinary child stdout/stderr and returns generic runtime errors. Extension-defined rows, details and notifications are intentionally sent to the caller; don't log the protocol.
 
 ## Configuration and state
 
@@ -85,10 +94,10 @@ Wait for the updated rows before acting. `list` returns `items` with `id` (`fold
 
 ## Checks with public extensions
 
-`npm test` uses disposable local fixtures, not external services. `test/upstream.cjs` is a separate opt-in Linux smoke test. It was exercised against reviewed files from [raycast/extensions at 5a645249](https://github.com/raycast/extensions/tree/5a64524918e1af26a582bb33d608cf535dd84329/extensions): `http-status-codes/index` search and copy, `base64/encode` and `base64/index` live conversion, `uuid-generator/generate` and `uuid-generator/viewHistory` persistence and copy.
+`bun test` uses disposable local fixtures, not external services. `test/upstream.cjs` is a separate opt-in Linux smoke test. It was exercised against reviewed files from [raycast/extensions at 5a645249](https://github.com/raycast/extensions/tree/5a64524918e1af26a582bb33d608cf535dd84329/extensions): `http-status-codes/index` search and copy, `base64/encode` and `base64/index` live conversion, `uuid-generator/generate` and `uuid-generator/viewHistory` persistence and copy.
 
 To reproduce, prepare those three extension folders at that revision with their lockfile dependencies as above. Run from `bridge/` with `xclip`, `xauth` and Xvfb installed. Use the isolated display; this test intentionally changes its clipboard.
 
 ```sh
-BRIDGE_UPSTREAM=/absolute/path/to/extensions xvfb-run -a node --test test/upstream.cjs
+BRIDGE_UPSTREAM=/absolute/path/to/extensions xvfb-run -a bun test ./test/upstream.cjs
 ```

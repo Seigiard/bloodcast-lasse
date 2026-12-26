@@ -4,7 +4,6 @@ const { createHash } = require("node:crypto");
 const checksums = require("./store/checksums.json");
 
 const revision = "5a64524918e1af26a582bb33d608cf535dd84329";
-const bundled = path.join(__dirname, "store");
 const receipt = ".bloodcast-install";
 const ids = Object.keys(checksums);
 const stat = (file) => fs.lstatSync(file, { throwIfNoEntry: false });
@@ -72,7 +71,7 @@ function managed(dir, id) {
   }
 }
 
-function list(root) {
+function list(root, bundled) {
   if (!fs.lstatSync(bundled).isDirectory()) throw new Error("Missing extension catalog");
   return ids.map((id) => {
     const source = path.join(bundled, id);
@@ -89,7 +88,7 @@ function list(root) {
   });
 }
 
-function install(root, id) {
+function install(root, id, bundled) {
   const files = snapshot(path.join(bundled, id), id, false);
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   const staging = fs.mkdtempSync(path.join(root, ".install-"));
@@ -125,24 +124,24 @@ function uninstall(root, id) {
   }
 }
 
-function store(root, request) {
+function store(root, request, bundled = path.join(__dirname, "store")) {
   let items = [];
   try {
     root = path.resolve(root);
     validateRoot(root);
-    items = list(root);
+    items = list(root, bundled);
     if (request?.op === "store") return { items };
     const item = items.find(({ id }) => id === request?.id);
     if (!item) return { items, error: "Unknown store extension." };
     if (request.op === "install") {
       if (item.installed) return { items, error: "An extension or file already occupies this folder." };
-      install(root, item.id);
-      return { items: list(root), message: `Installed ${item.title}.` };
+      install(root, item.id, bundled);
+      return { items: list(root, bundled), message: `Installed ${item.title}.` };
     }
     if (request.op === "uninstall") {
       if (!item.managed) return { items, error: "Only unmodified store installations can be removed." };
       uninstall(root, item.id);
-      return { items: list(root), message: `Uninstalled ${item.title}.` };
+      return { items: list(root, bundled), message: `Uninstalled ${item.title}.` };
     }
     return { items, error: "Unknown store operation." };
   } catch {

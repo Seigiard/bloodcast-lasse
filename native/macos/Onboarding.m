@@ -265,7 +265,7 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
             break;
         case stepExtensions:
             title = @"Use Raycast extensions?";
-            line = @"Add tools from the Raycast Store. Not all of them run yet. Downloads about 35 MB.";
+            line = @"Add tools from the Raycast Store. Not all of them run yet. Downloads about 20 MB.";
             next = @"Use Extensions";
             [self buildExtensions];
             break;
