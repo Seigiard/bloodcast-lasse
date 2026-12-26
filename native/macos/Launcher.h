@@ -26,7 +26,13 @@ static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMa
 @interface Panel : NSPanel
 @end
 
+@interface LookChoice : NSButton
+@property(nonatomic) BOOL chosen;
+@property BOOL light;
+@end
+
 @interface Preferences : NSWindow
+@property uint32_t destination;
 @property NSButton *save;
 @end
 
@@ -112,4 +118,5 @@ void leaveGuide(void);
 void showSkeleton(BOOL loading);
 void showUpdateBadge(void);
 BOOL startUpdater(void);
+uint32_t bc_update(void);
 void dissolve(NSView *view, CGFloat band);

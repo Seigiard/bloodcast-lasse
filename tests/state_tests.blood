@@ -83,8 +83,8 @@ test "jobs replace older ones of the same kind and drop answers nobody waits for
     request_job(mut s, move Job { kind: "runtime" })
     request_job(mut s, move Job { kind: "ask", seq: 2 })
     assert s.jobs.len() == 2
-    assert next_job(mut s, 2) is .Some(job) && job.seq == 2
-    assert next_job(mut s, 2) is .None && s.jobs.len() == 1
+    assert next_job(mut s, lane("ask")) is .Some(job) && job.seq == 2
+    assert next_job(mut s, lane("ask")) is .None && s.jobs.len() == 1
     provide { std.sys.MemFs } {
         finish_job(mut s, Job { kind: "ask", seq: 1 }, 0, "Old")
         assert s.asking && s.answer.is_empty()

@@ -1,6 +1,15 @@
 namespace bloodcast
 
-priv fn desktop_entry(path: str, text: str) -> Option<Row> {
+@derive(std.Json)
+priv struct InstalledApp {
+    id: str
+    title: str
+    icon: str = ""
+    keywords: str = ""
+    priority: u64 = 0
+}
+
+priv fn desktop_entry(path: str, text: str) -> Option<InstalledApp> {
     let active = false
     let title = ""
     let icon = ""
@@ -16,10 +25,10 @@ priv fn desktop_entry(path: str, text: str) -> Option<Row> {
         if line.starts_with("Keywords=") { keywords = line[9..line.len()].clone() }
     }
     if !app || title.is_empty() { return .None }
-    .Some(Row { id: path.clone(), title, kind: .App, icon, keywords })
+    .Some(InstalledApp { id: path.clone(), title, icon, keywords })
 }
 
-priv fn scan(mut rows: Vec<Row>, dir: str, suffix: str, depth: u64) needs { std.sys.Fs } {
+priv fn scan(mut rows: Vec<InstalledApp>, dir: str, suffix: str, depth: u64) needs { std.sys.Fs } {
     let entries = std.sys.Fs.list(dir) catch { std.sys.IoError { .. } => return }
     for entry in entries {
         if entry.name.starts_with(".") { continue }
@@ -30,7 +39,7 @@ priv fn scan(mut rows: Vec<Row>, dir: str, suffix: str, depth: u64) needs { std.
                 if desktop_entry(path, text) is .Some(row) { rows.push(row) }
             } else {
                 let title = entry.name[0..entry.name.len() - suffix.len()].clone()
-                if title != "Bloodcast" { rows.push(Row { id: path, title, kind: .App }) }
+                if title != "Bloodcast" { rows.push(InstalledApp { id: path, title }) }
             }
         } else if entry.kind is .Dir && depth > 0 {
             scan(mut rows, path, suffix, depth - 1)
@@ -38,11 +47,11 @@ priv fn scan(mut rows: Vec<Row>, dir: str, suffix: str, depth: u64) needs { std.
     }
 }
 
-priv fn applications(home: str) -> Vec<Row> needs { std.sys.Fs, std.sys.Env } {
-    let apps: Vec<Row> = []
+priv fn installed_apps(home: str) -> Vec<InstalledApp> needs { std.sys.Fs, std.sys.Env } {
+    let apps: Vec<InstalledApp> = []
     match std.os.target() {
         .MacOs => {
-            apps.push(Row { id: "/System/Library/CoreServices/Finder.app", title: "Finder", kind: .App })
+            apps.push(InstalledApp { id: "/System/Library/CoreServices/Finder.app", title: "Finder" })
             for dir in ["$home/Applications", "/Applications", "/System/Applications", "/System/Library/CoreServices/Applications"] {
                 scan(mut apps, dir, ".app", 1)
             }
@@ -67,14 +76,26 @@ priv fn applications(home: str) -> Vec<Row> needs { std.sys.Fs, std.sys.Env } {
         if a.priority == b.priority { a.title.cmp(b.title) } else { b.priority.cmp(a.priority) }
     }
     let seen: Set<str> = Set.new()
+    let unique: Vec<InstalledApp> = []
+    for app in apps {
+        if seen.insert(app.title.clone()) { unique.push(app.clone()) }
+    }
+    unique
+}
+
+priv fn append_apps(mut catalog: Vec<Row>, apps: Vec<InstalledApp>) {
+    for app in apps {
+        catalog.push(Row {
+            id: app.id.clone(), title: app.title.clone(), kind: .App
+            icon: app.icon.clone(), keywords: app.keywords.clone(), priority: app.priority
+        })
+    }
+}
+
+priv fn applications(home: str) -> Vec<Row> needs { std.sys.Fs, std.sys.Env } {
     let result = builtins()
     result.append_cloned(system_rows())
-    for row in window_rows() { result.push(row.clone()) }
-    for row in apps {
-        if !seen.contains(row.title) {
-            seen.insert(row.title.clone())
-            result.push(row.clone())
-        }
-    }
+    result.append_cloned(window_rows())
+    append_apps(mut result, installed_apps(home))
     result
 }

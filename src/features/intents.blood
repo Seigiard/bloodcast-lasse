@@ -115,9 +115,9 @@ priv fn web_row(query: str) -> Row {
 
 priv fn file_row(query: str) -> Row { Row { id: "files", title: "Search Files for “$query”", kind: .Fallback, icon: "folder", preview: query.clone(), actions: ["Search Files"] } }
 
-priv fn fallback_rows(query: str) -> Vec<Row> {
+priv fn fallback_rows(query: str, settings: Settings) -> Vec<Row> {
     let rows: Vec<Row> = [
-        Row { id: "ask", title: if std.os.target() is .MacOs { "Ask Apple Intelligence" } else { "Ask AI" }, kind: .Fallback, icon: "sparkles", actions: ["Ask AI"] }
+        Row { id: "ask", title: if std.os.target() is .MacOs || !settings.ask_provider.is_empty() { "Ask ${provider_name(default_provider(settings))}" } else { "Ask AI" }, kind: .Fallback, icon: "sparkles", actions: ["Ask AI"] }
         web_row(query), file_row(query)
     ]
     for row in mut rows { row.group = "Use “$query” with…" }
@@ -162,7 +162,7 @@ priv fn home_rows(s: State) -> Vec<Row> {
         rows.retain { other => other.id != row.id }
         rows.insert(0, move row) catch { std.NotFound {} => return rows }
     }
-    for row in fallback_rows(query) { if !rows.any({ other => other.id == row.id }) { rows.push(row.clone()) } }
+    for row in fallback_rows(query, s.settings) { if !rows.any({ other => other.id == row.id }) { rows.push(row.clone()) } }
     rows
 }
 
@@ -184,10 +184,13 @@ priv fn finish_reader(mut s: State, query: str, text: str) {
     s.changed = true
 }
 
-priv fn ask_now(mut s: State) needs { Native, std.sys.Process, std.sys.Fs } {
+priv fn ask_now(mut s: State) needs { Native, std.sys.Process, std.sys.Fs, std.sys.Env } {
     let query = s.query.trim()
     navigate(mut s, .Ask)
     if query.is_empty() { return }
     s.query = query
-    if std.os.target() is .MacOs { ask_action(mut s, s.rows[0].clone(), "Ask Locally") }
+    if std.os.target() is .MacOs || !s.settings.ask_provider.is_empty() {
+        let row = s.rows[s.selected].clone()
+        ask_action(mut s, row, action_title(row))
+    }
 }

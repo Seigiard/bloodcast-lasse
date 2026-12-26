@@ -189,7 +189,10 @@ priv fn index_updates(mut s: State) {
 }
 
 priv fn reload(mut s: State) needs { std.sys.Fs, std.sys.Env } {
-    s.catalog = applications(s.home)
+    s.app_revision += 1
+    let catalog = applications(s.home)
+    changed_app_keys(mut s, catalog)
+    s.catalog = move catalog
     index_updates(mut s)
     read_shortcuts(mut s)
     discover(mut s)

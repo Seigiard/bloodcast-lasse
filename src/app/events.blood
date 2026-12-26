@@ -43,7 +43,8 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         }
         if kind == 20 { reload(mut s) }
         if kind == 39 { use_extensions(mut s, index == 1) }
-        if kind == 21 { show_panel(mut s) }
+        if kind == 41 { select_provider(mut s, index) }
+        if kind == 21 { leave_settings(mut s, index) }
         return
     }
     if kind == 34 {

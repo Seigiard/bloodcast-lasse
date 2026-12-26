@@ -44,11 +44,6 @@ static NSColor *inverse(NSView *view) {
 }
 @end
 
-@interface LookChoice : NSButton
-@property(nonatomic) BOOL chosen;
-@property BOOL light;
-@end
-
 @implementation LookChoice
 - (BOOL)isFlipped { return YES; }
 - (void)setChosen:(BOOL)chosen {
@@ -63,7 +58,8 @@ static NSColor *inverse(NSView *view) {
     [[NSColor colorWithWhite:_light ? 0.97 : 0.12 alpha:0.96] setFill];
     [shape fill];
     CGFloat x = NSMinX(card) + 16, y = NSMinY(card) + 14, w = NSWidth(card) - 32;
-    [@"Search for apps and commands…" drawAtPoint:NSMakePoint(x, y) withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:12], NSForegroundColorAttributeName:[paint colorWithAlphaComponent:0.5]}];
+    NSString *prompt = w < 190 ? @"Search apps and commands…" : @"Search for apps and commands…";
+    [prompt drawAtPoint:NSMakePoint(x, y) withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:12], NSForegroundColorAttributeName:[paint colorWithAlphaComponent:0.5]}];
     NSArray *rows = @[@[@"clipboard", @"Clipboard History", @0x9562df], @[@"calculator", @"Calculator", @0xf19a39], @[@"emoji-smile", @"Search Emoji", @0xf0a92e]];
     for (NSUInteger i = 0; i < rows.count; i++) {
         CGFloat top = y + 28 + i * 30;

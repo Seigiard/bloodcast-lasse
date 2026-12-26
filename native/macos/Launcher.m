@@ -1,5 +1,6 @@
 #import "Launcher.h"
 #import <malloc/malloc.h>
+#import <CoreServices/CoreServices.h>
 
 NSString *str(const uint8_t *p, size_t n) {
     return n ? [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding] ?: @"" : @"";
@@ -125,14 +126,8 @@ static void underlapFooter(NSScrollView *scroll) {
     emit((NSApp.currentEvent.clickCount > 1 ? 12 : 14) | ((uint32_t)sender.tag << 8));
     [_window makeFirstResponder:_field];
 }
-- (void)appearanceChanged:(NSPopUpButton *)sender {
-    emit(16 | (sender.indexOfSelectedItem == 1 ? 256 : 0));
-}
-- (void)toggle:(NSSwitch *)sender {
-    emit((uint32_t)sender.tag | (sender.state == NSControlStateValueOn ? 256 : 0));
-}
 - (void)windowWillClose:(NSNotification *)note {
-    if (note.object == _preferences) emit(21);
+    if (note.object == _preferences) emit(21 | (_preferences.destination << 8));
     if (note.object == _editor && !_accepted) emit(23);
     if (note.object == _welcome && !_accepted) { leaveGuide(); emit(25); }
 }
@@ -466,6 +461,38 @@ uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
     return RegisterEventHotKey(code, mask, (EventHotKeyID){'BcKy', slot}, GetApplicationEventTarget(), 0, &customKeys[slot]) == noErr;
 }
 
+static FSEventStreamRef applicationChanges;
+
+static void appsChanged(ConstFSEventStreamRef stream, void *context, size_t count, void *paths,
+                        const FSEventStreamEventFlags *flags, const FSEventStreamEventId *ids) {
+    if (!app || stream != applicationChanges) return;
+    for (size_t i = 0; i < count; ++i) {
+        // Ignore churn inside bundles. Installs and removals also change the parent directory.
+        if (strstr(((char **)paths)[i], ".app/") && !(flags[i] & kFSEventStreamEventFlagMustScanSubDirs)) continue;
+        if ([app.events.lastObject isEqual:@40]) return;
+        emit(40);
+        // Interrupt nextEventMatchingMask even during the hidden panel's long idle wait.
+        [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint
+            modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0] atStart:NO];
+        return;
+    }
+}
+
+static void watchApplications(void) {
+    NSString *home = NSProcessInfo.processInfo.environment[@"HOME"] ?: NSHomeDirectory();
+    NSArray *folders = @[[home stringByAppendingPathComponent:@"Applications"], @"/Applications",
+                         @"/System/Applications", @"/System/Library/CoreServices/Applications"];
+    applicationChanges = FSEventStreamCreate(NULL, appsChanged, NULL, (__bridge CFArrayRef)folders,
+                                             kFSEventStreamEventIdSinceNow, 0.3, kFSEventStreamCreateFlagWatchRoot);
+    if (!applicationChanges) return;
+    FSEventStreamSetDispatchQueue(applicationChanges, dispatch_get_main_queue());
+    if (!FSEventStreamStart(applicationChanges)) {
+        FSEventStreamInvalidate(applicationChanges);
+        FSEventStreamRelease(applicationChanges);
+        applicationChanges = NULL;
+    }
+}
+
 uint32_t bc_open(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -475,6 +502,7 @@ uint32_t bc_open(void) {
         NSApp.delegate = app;
         [NSApp finishLaunching];
         [app setup];
+        watchApplications();
         EventTypeSpec type = { kEventClassKeyboard, kEventHotKeyPressed };
         EventHotKeyID id = { 'Bcas', 1 };
         uint32_t access = AXIsProcessTrusted() ? 0 : 64;
@@ -542,6 +570,12 @@ void bc_tidy(void) {
 
 void bc_close(void) {
     @autoreleasepool {
+        if (applicationChanges) {
+            FSEventStreamStop(applicationChanges);
+            FSEventStreamInvalidate(applicationChanges);
+            FSEventStreamRelease(applicationChanges);
+            applicationChanges = NULL;
+        }
         if (hotKey) UnregisterEventHotKey(hotKey);
         for (uint32_t slot = 1; slot <= 256; slot++) bc_bind(slot, 0, 0);
         if (keyHandler) RemoveEventHandler(keyHandler);

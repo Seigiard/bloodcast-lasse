@@ -1,11 +1,44 @@
 namespace bloodcast
 
-priv fn show_settings(mut s: State) needs { Native } {
+// Bits 9–11 hold the provider menu index, bits 12–13 report CLI discovery.
+priv fn ai_settings_flags(s: State) -> u32 needs { std.sys.Fs, std.sys.Env } {
+    let ids = providers()
+    let preferred = default_provider(s.settings)
+    let flags: u32 = 0
+    for i in 0..ids.len() { if preferred == ids[i] { flags = i.to_u32() << 9; break } }
+    if cli_path(s.home, "codex") is .Some(_) { flags |= 4096 }
+    if cli_path(s.home, "claude") is .Some(_) { flags |= 8192 }
+    flags
+}
+
+priv fn select_provider(mut s: State, index: u64) {
+    let ids = providers()
+    if index >= ids.len() || (index == 0 && !(std.os.target() is .MacOs)) { return }
+    s.settings.ask_provider = ids[index].clone()
+    s.save = true
+}
+
+priv fn show_settings(mut s: State) needs { Native, std.sys.Fs, std.sys.Env } {
     s.window = .Preferences
     s.visible = false
     Native.show(0)
     navigate(mut s, .Home)
-    Native.settings(flag(s.settings.light), flag(s.settings.glass), flag(s.settings.history), s.capabilities | (flag(s.settings.encrypted) << 5) | (flag(s.settings.extensions) << 8))
+    Native.settings(flag(s.settings.light), flag(s.settings.glass), flag(s.settings.history), s.capabilities | ai_settings_flags(s) | (flag(s.settings.encrypted) << 5) | (flag(s.settings.extensions) << 8))
+}
+
+// The settings window closes before handing an action back to the launcher.
+priv fn leave_settings(mut s: State, destination: u64) needs { Native } {
+    match destination {
+        1 => navigate(mut s, .Bindings)
+        2 => navigate(mut s, .Clipboard)
+        3 => toggle_vault(mut s)
+        4 => { if s.settings.extensions { open_store(mut s) } }
+        5 => { if s.settings.extensions { navigate(mut s, .Extensions) } }
+        6 => { welcome(mut s); return }
+        7 => navigate(mut s, .Ask)
+        _ => {}
+    }
+    show_panel(mut s)
 }
 
 priv fn welcome(mut s: State) needs { Native } {

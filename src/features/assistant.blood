@@ -1,7 +1,29 @@
 namespace bloodcast
 
+// Settings pickers use these indices. Persist the provider ID, never its position.
+priv fn providers() -> Vec<str> { ["apple", "ollama", "codex", "claude", "openai", "anthropic"] }
+
+priv fn provider_name(id: str) -> str {
+    match id {
+        "apple" => "Apple Intelligence"
+        "ollama" => "Ollama"
+        "codex" => "Codex CLI"
+        "claude" => "Claude Code"
+        "openai" => "OpenAI"
+        "anthropic" => "Anthropic"
+        _ => "AI"
+    }
+}
+
+priv fn default_provider(settings: Settings) -> str {
+    let id = settings.ask_provider
+    if !id.is_empty() && providers().contains(id) && (id != "apple" || std.os.target() is .MacOs) { return id.clone() }
+    if std.os.target() is .MacOs { "apple" } else { "ollama" }
+}
+
 priv fn ask_rows(mut s: State) {
     s.rows.clear()
+    s.selected = 0
     if !s.answer.is_empty() {
         s.detail = s.answer.clone()
         s.rows.push(Row { id: "answer", title: "Answer", actions: ["Copy Answer", "Save as Note", "New Question"] })
@@ -9,23 +31,30 @@ priv fn ask_rows(mut s: State) {
     }
     if s.asking { s.detail = "Waiting for an answer…"; return }
     s.detail = ""
-    if std.os.target() is .MacOs {
-        s.rows.push(Row { id: "apple", title: "Apple Intelligence", subtitle: "On this Mac", group: "Local", icon: "sparkles", actions: ["Ask Locally"] })
+    let preferred = default_provider(s.settings)
+    for id in providers() {
+        if id == "apple" && !(std.os.target() is .MacOs) { continue }
+        let (group, subtitle, icon, action) = match id {
+            "apple" => ("Local", "On this Mac", "sparkles", "Ask Locally")
+            "ollama" => ("Local", "Local server", "chat-bot", "Ask Locally")
+            "codex" | "claude" => ("Command Line", "Uses your CLI sign-in", "terminal", "Send Question…")
+            _ => ("Cloud", "Requires your API key", "globe", "Send Question…")
+        }
+        if id == preferred { s.selected = s.rows.len() }
+        s.rows.push(Row { id: id.clone(), title: provider_name(id), subtitle, group, icon, actions: [action] })
     }
-    s.rows.push(Row { id: "ollama", title: "Ollama", subtitle: "Local server", group: "Local", icon: "chat-bot", actions: ["Ask Locally"] })
-    s.rows.push(Row { id: "openai", title: "OpenAI", subtitle: "Requires your API key", group: "Cloud", icon: "globe", actions: ["Send Question…"] })
-    s.rows.push(Row { id: "anthropic", title: "Anthropic", subtitle: "Requires your API key", group: "Cloud", icon: "globe", actions: ["Send Question…"] })
 }
 
 priv fn finish_ask(mut s: State, text: str, error: str) {
     s.asking = false
+    s.ask_direct = false
     s.answer = text.clone()
     s.notice = if text.is_empty() { error.clone() } else { "" }
     s.changed = true
     if s.page == .Ask { refresh(mut s) }
 }
 
-priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.Process, std.sys.Fs } {
+priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.Process, std.sys.Fs, std.sys.Env } {
     if row.id == "answer" {
         if label == "Save as Note" {
             let content = "${s.query}\n\n${s.answer}"
@@ -36,9 +65,28 @@ priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.P
         return
     }
     if s.query.trim().is_empty() { s.notice = "Type your question first"; return }
+    if row.id == "codex" || row.id == "claude" {
+        if s.query.len() > 16000 { s.notice = "Shorten the question to 16 KB or less."; return }
+        let .Some(path) = cli_path(s.home, row.id) else {
+            s.notice = "${row.title} not found. Check your installation."
+            return
+        }
+        if Native.confirm("Ask ${row.title}?", "Bloodcast will run $path. Your question may be sent to a remote model and count toward your plan.", "Send Question", 0) == 0 { return }
+        std.sys.Fs.make_dir_all(std.path.join(s.data, "ask")) catch { std.sys.IoError { .. } => {
+            s.notice = "Couldn’t prepare the Ask AI folder."
+            return
+        } }
+        s.asking = true
+        s.ask_direct = true
+        s.ask_id += 1
+        request_job(mut s, move cli_job(s, row.id, path))
+        ask_rows(mut s)
+        return
+    }
     if row.group == "Cloud" && Native.confirm("Send this question to ${row.title}?", "Only your typed question is sent. Your provider may charge for the request.", "Send Question", 0) == 0 { return }
     s.asking = true
     s.ask_id += 1
+    s.ask_direct = row.id == "apple"
     if row.id == "apple" {
         request_job(mut s, move Job { kind: "ask", argv: [helper_path("Assistant"), "ask"], input: std.bytes.of_str(s.query), seq: s.ask_id, seconds: 60 })
         ask_rows(mut s)

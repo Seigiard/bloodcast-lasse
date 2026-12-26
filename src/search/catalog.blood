@@ -39,6 +39,7 @@ priv struct Settings {
     glass: bool = true
     light: bool = false
     history: bool = false
+    ask_provider: str = ""
     onboarded: bool = false
     extensions: bool = true
     pinned_notes: Vec<str> = []
@@ -51,7 +52,7 @@ priv struct Settings {
 priv fn builtins() -> Vec<Row> {
     [
         Row { id: "store", title: "Store", icon: "store", keywords: "raycast marketplace extensions install" },
-        Row { id: "ai", title: "Ask AI", icon: "sparkles", keywords: "chat local apple intelligence ollama assistant" },
+        Row { id: "ai", title: "Ask AI", icon: "sparkles", keywords: "chat local apple intelligence ollama assistant codex claude code cli" },
         Row { id: "windows", title: "Window Management", icon: "monitor", keywords: "snap tiles resize screen" },
         Row { id: "switch", title: "Switch Windows", icon: "window", keywords: "running apps switcher focus open windows" },
         Row { id: "switch-apps", title: "Switch Applications", icon: "monitor", keywords: "running apps switcher focus" },

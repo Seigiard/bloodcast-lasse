@@ -69,13 +69,20 @@ priv fn free_slot(entries: Vec<Binding>) -> u32 {
     0
 }
 
+priv fn apply_hotkey(entry: Binding) -> bool needs { Native } {
+    if entry.hotkey.is_empty() {
+        let _ = Native.bind(entry.slot, 0, 0)
+        return true
+    }
+    let .Some((mods, code, _)) = chord(entry.hotkey) else { return false }
+    Native.bind(entry.slot, mods, code) != 0
+}
+
 priv fn restore_keys(mut s: State) needs { Native } {
     for entry in s.settings.bindings {
         if entry.slot == 0 || entry.hotkey.is_empty() { continue }
         if !s.catalog.any({ row => row.id == entry.id }) { continue }
-        if chord(entry.hotkey) is .Some((mods, code, _)) {
-            if Native.bind(entry.slot, mods, code) == 0 { s.notice = "Shortcut unavailable: ${entry.hotkey}" }
-        }
+        if !apply_hotkey(entry) { s.notice = "Shortcut unavailable: ${entry.hotkey}" }
     }
 }
 

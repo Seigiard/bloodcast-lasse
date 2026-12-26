@@ -5,6 +5,10 @@ priv fn run() -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process, st
     if home.is_empty() { return 1 }
     let args = std.os.args()
     if args.len() == 1 && args[0] == "--search-worker" { return file_worker(home) }
+    if args.len() == 1 && args[0] == "--index-apps" {
+        std.sys.Stdio.write_out(std.json.encode(installed_apps(home))) catch { std.sys.IoError { .. } => return 1 }
+        return 0
+    }
     if !args.is_empty() {
         std.sys.Stdio.write_err_bytes("Usage: bloodcast\n") catch { std.sys.IoError { .. } => return 1 }
         return 2

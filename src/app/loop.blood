@@ -32,6 +32,13 @@ priv fn event_loop(mut s: State)
     let helper: Option<std.sys.PipeChild> = .None
     let helper_job = Job {}
     let helper_buffer = std.bytes.Bytes.new()
+    let assistant: Option<std.sys.PipeChild> = .None
+    let assistant_job = Job {}
+    let assistant_buffer = std.bytes.Bytes.new()
+    let indexer: Option<std.sys.PipeChild> = .None
+    let indexing = Job {}
+    let index_buffer = std.bytes.Bytes.new()
+    let index_due = std.sys.Clock.now() + 60000000000
     let stirred: u64 = 0
     let hidden_at: u64 = 0
     let revision: u64 = 0
@@ -45,12 +52,18 @@ priv fn event_loop(mut s: State)
         let now = std.sys.Clock.now()
         let interval: u32 = if busy { if now < stirred + 2000000000 { 16 } else { 60 } } else if s.settings.history { 500 } else if resting { 5000 } else { 1000 }
         let wait_ms = wait_until(wait_until(interval, now, s.read_due), now, s.file_due)
+        if indexing.kind.is_empty() { wait_ms = wait_until(wait_ms, now, index_due) }
+        else if wait_ms > 32 { wait_ms = 32 }
         let text = std.buf.slice_u8_mut(mut input, 0, 1048576)
         let event = Native.poll(wait_ms, mut text)
         if event != 0 || s.changed { stirred = std.sys.Clock.now() }
         if s.visible { hidden_at = std.sys.Clock.now() }
         else if hidden_at != 0 && std.sys.Clock.now() > hidden_at + 20000000000 { hidden_at = 0; if s.page == .Home { tidy(mut s) } }
-        handle(mut s, event, text)
+        if event == 40 {
+            // Batch notifications from one install, even when the panel is hidden.
+            let due = std.sys.Clock.now() + 750000000
+            if due < index_due { index_due = due }
+        } else { handle(mut s, event, text) }
         if s.hide {
             s.hide = false
             if !s.hotkey { s.quit = true }
@@ -107,6 +120,16 @@ priv fn event_loop(mut s: State)
         fetcher = advance(mut s, move fetcher, mut fetcher_job, mut fetcher_buffer, 0)
         reader = advance(mut s, move reader, mut reader_job, mut reader_buffer, 1)
         helper = advance(mut s, move helper, mut helper_job, mut helper_buffer, 2)
+        assistant = advance(mut s, move assistant, mut assistant_job, mut assistant_buffer, 4)
+        if indexing.kind.is_empty() && clock >= index_due && !s.quit {
+            index_due = clock + 60000000000
+            request_job(mut s, move index_job(s))
+        }
+        indexer = advance(mut s, move indexer, mut indexing, mut index_buffer, 3)
+        for change in s.app_key_changes {
+            if !apply_hotkey(change) { s.notice = "Shortcut unavailable: ${change.hotkey}" }
+        }
+        s.app_key_changes.clear()
         match move system {
             .None => {
                 if s.system_command.is_empty() { system = .None }
@@ -196,6 +219,14 @@ priv fn event_loop(mut s: State)
         .None => {}
         .Some(worker) => std.sys.PipeChild.abort(move worker)
     }
+    match move assistant {
+        .None => {}
+        .Some(c) => std.sys.PipeChild.abort(move c)
+    }
+    match move indexer {
+        .None => {}
+        .Some(c) => std.sys.PipeChild.abort(move c)
+    }
     match move fetcher {
         .None => {}
         .Some(c) => std.sys.PipeChild.abort(move c)
@@ -249,12 +280,12 @@ priv fn host_error(mut s: State) {
     s.listing = false
     s.store_busy = false
     s.market_busy = false
-    s.asking = false
+    if !s.ask_direct { s.asking = false }
     s.rates_busy = false
     s.ocr_busy = false
     s.vault_pending = ""
     s.vault_ready = false
-    if s.page == .Plugin || s.page == .Ask { navigate(mut s, .Home) }
+    if s.page == .Plugin || (s.page == .Ask && !s.ask_direct) { navigate(mut s, .Home) }
     s.notice = if std.os.target() is .MacOs { "Extension support stopped. Try again." } else { "Install Bun 1.5 or newer and try again." }
     s.changed = true
 }

@@ -77,7 +77,7 @@ priv fn receive(mut s: State, line: str) {
     if response.topic.starts_with("vault-") { vault_response(mut s, response); return }
     if response.topic == "ocr" { finish_ocr(mut s, response.text, response.error); return }
     if response.topic == "answer" {
-        if s.page == .Ask && s.asking && response.seq == s.ask_id { finish_ask(mut s, response.text, response.error) }
+        if s.page == .Ask && s.asking && !s.ask_direct && response.seq == s.ask_id { finish_ask(mut s, response.text, response.error) }
         return
     }
     if s.listing && !response.done {

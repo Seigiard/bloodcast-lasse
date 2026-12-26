@@ -85,9 +85,10 @@ priv fn navigate(mut s: State, page: Page) {
     }
     if s.page == .Switcher { s.targets.clear() }
     s.auth = false
-    if s.asking { s.outbox.push("{\"op\":\"cancel-ask\"}") }
+    if s.asking && !s.ask_direct { s.outbox.push("{\"op\":\"cancel-ask\"}") }
     s.answer = ""
     s.asking = false
+    s.ask_direct = false
     if s.page == .Plugin && !s.plugin.is_empty() {
         s.outbox.push("{\"op\":\"close\"}")
     }

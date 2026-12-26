@@ -12,6 +12,8 @@ priv struct State {
     assets: str
     settings: Settings = Settings {}
     catalog: Vec<Row> = []
+    app_revision: u64 = 0
+    app_key_changes: Vec<Binding> = []
     rows: Vec<Row> = []
     files: Vec<Row> = []
     found: Vec<FileHit> = []
@@ -70,6 +72,7 @@ priv struct State {
     target: Row = Row { id: "", title: "" }
     answer: str = ""
     asking: bool = false
+    ask_direct: bool = false
     ask_id: u64 = 0
     columns: u64 = 0
     depth: u64 = 0

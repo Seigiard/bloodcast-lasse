@@ -1358,6 +1358,12 @@ static void appearance_changed(GtkComboBox *combo, gpointer data) {
     if (light >= 0) enqueue(16 | (light << 8));
 }
 
+static void provider_changed(GtkComboBox *combo, gpointer data) {
+    (void)data;
+    int index = gtk_combo_box_get_active(combo);
+    if (index >= 0) enqueue(41 | ((index + 1) << 8));
+}
+
 static void history_changed(GtkSwitch *toggle, GParamSpec *spec, gpointer data) {
     (void)spec;
     (void)data;
@@ -1427,6 +1433,12 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
     GtkWidget *toggle = history_control(box, history);
     g_signal_connect(toggle, "notify::active", G_CALLBACK(history_changed), NULL);
     g_signal_connect(extensions_control(box, flags), "notify::active", G_CALLBACK(extensions_changed), NULL);
+    GtkWidget *provider = gtk_combo_box_text_new();
+    const char *names[] = {"Ollama", "Codex CLI", "Claude Code", "OpenAI", "Anthropic"};
+    for (guint i = 0; i < G_N_ELEMENTS(names); ++i) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(provider), names[i]);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(provider), (int)((flags >> 9) & 7) - 1);
+    g_signal_connect(provider, "changed", G_CALLBACK(provider_changed), NULL);
+    preference(box, "Ask AI", "Default provider for questions.", provider);
     preference(box, "Global shortcut", NULL, gtk_label_new(shortcut_text(flags)));
     pack(box, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE);
     GtkWidget *commands = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);

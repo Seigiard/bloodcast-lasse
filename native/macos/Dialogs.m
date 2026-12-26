@@ -1,15 +1,5 @@
 #import "Launcher.h"
 
-static NSSwitch *preferenceSwitch(NSString *name, NSInteger tag, BOOL value) {
-    NSSwitch *toggle = [NSSwitch new];
-    toggle.tag = tag;
-    toggle.state = value ? NSControlStateValueOn : NSControlStateValueOff;
-    toggle.target = app;
-    toggle.action = @selector(toggle:);
-    [toggle setAccessibilityLabel:name];
-    return toggle;
-}
-
 static Preferences *auxiliary(NSString *title, CGFloat w, CGFloat h) {
     Preferences *window = [[Preferences alloc] initWithContentRect:NSMakeRect(0, 0, w, h)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
@@ -88,63 +78,5 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
         [window makeFirstResponder:text];
         [text setSelectedRange:NSMakeRange(text.string.length, 0)];
         present(window);
-    }
-}
-
-static void preferenceRow(NSView *body, CGFloat y, NSString *name, NSString *description, NSView *control) {
-    CGFloat center = 418 - y;
-    [body addSubview:label(name, NSMakeRect(24, center - (description ? 0 : 9), 260, 18), 13, NSFontWeightMedium, NSColor.labelColor)];
-    if (description) {
-        [body addSubview:label(description, NSMakeRect(24, center - 18, 350, 16), 12, NSFontWeightRegular, NSColor.secondaryLabelColor)];
-    }
-    NSSize size = control.intrinsicContentSize;
-    if ([control isKindOfClass:NSTextField.class]) {
-        size.width = 170;
-        [(NSTextField *)control setAlignment:NSTextAlignmentRight];
-    }
-    control.frame = NSMakeRect(456 - size.width, round(center - size.height / 2), size.width, size.height);
-    [body addSubview:control];
-}
-
-void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags) {
-    @autoreleasepool {
-        Preferences *prefs = [[Preferences alloc] initWithContentRect:NSMakeRect(0, 0, 480, 418)
-            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
-            backing:NSBackingStoreBuffered defer:NO];
-        prefs.releasedWhenClosed = NO;
-        prefs.title = @"Bloodcast Settings";
-        prefs.delegate = app;
-        app.preferences = prefs;
-        NSView *body = prefs.contentView;
-        NSString *shortcut = flags & 8 ? @"⌃ ⌥ Space" : flags & 2 ? @"⌥ Space" : @"Not registered";
-        NSTextField *key = label(shortcut, NSZeroRect, 13, NSFontWeightRegular, NSColor.secondaryLabelColor);
-        preferenceRow(body, 30, @"Open Bloodcast", nil, key);
-        NSPopUpButton *appearance = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-        [appearance addItemsWithTitles:@[@"Dark", @"Light"]];
-        [appearance selectItemAtIndex:light ? 1 : 0];
-        appearance.target = app;
-        appearance.action = @selector(appearanceChanged:);
-        [appearance setAccessibilityLabel:@"Launcher appearance"];
-        preferenceRow(body, 74, @"Launcher appearance", nil, appearance);
-        NSSwitch *transparency = preferenceSwitch(@"Translucent background", 18, glass);
-        BOOL reduced = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency;
-        transparency.enabled = !reduced;
-        preferenceRow(body, 128, @"Translucent background", reduced ? @"Reduce Transparency is on in System Settings." : @"Show the desktop through the launcher.", transparency);
-        preferenceRow(body, 188, @"Clipboard history", (flags & 32) ? @"Encrypted on disk. Turning off clears saved entries." : @"Text, images and file references in memory.", preferenceSwitch(@"Clipboard history", 17, history));
-        for (NSNumber *y in @[@190, @318]) {
-            NSBox *rule = [[NSBox alloc] initWithFrame:NSMakeRect(24, y.doubleValue, 432, 1)];
-            rule.boxType = NSBoxSeparator;
-            [body addSubview:rule];
-        }
-        NSButton *open = [NSButton buttonWithTitle:@"Open Folder…" target:app action:@selector(button:)];
-        open.tag = 19;
-        preferenceRow(body, 262, @"Raycast extensions", (flags & 256) ? @"Turning off hides them and removes about 65 MB." : @"Adds the Store. Downloads about 20 MB.", preferenceSwitch(@"Raycast extensions", 39, flags & 256));
-        preferenceRow(body, 322, @"Extensions folder", nil, open);
-        NSButton *refresh = [NSButton buttonWithTitle:@"Refresh" target:app action:@selector(button:)];
-        refresh.tag = 20;
-        preferenceRow(body, 372, @"Applications and extensions", nil, refresh);
-        [prefs center];
-        [NSApp activate];
-        [prefs makeKeyAndOrderFront:nil];
     }
 }

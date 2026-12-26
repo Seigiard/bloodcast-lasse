@@ -18,6 +18,10 @@ If the shortcut is taken, Bloodcast tries `Ctrl Alt Space`. Most Wayland desktop
 
 Search for “Welcome to Bloodcast” to see the first-run window again, or “Quit Bloodcast” to stop it.
 
+## Applications
+
+Bloodcast checks for installed, renamed and removed applications in the background every minute, even while the launcher is hidden. On macOS, changes in the Applications folders also trigger an earlier check. Run **Refresh Applications and Extensions** to refresh both lists immediately.
+
 ## Aliases and hotkeys
 
 Select an app or command, press `⌘K` and choose **Set Alias** or **Set Hotkey**. Type something like `gh` or `Ctrl+Alt+G` and press Return. Submit an empty value to remove it. **Manage Hotkeys and Aliases** shows them all.
@@ -65,7 +69,7 @@ Type it the way you'd say it. The answer shows up as a card, Return copies it, a
 
 On a Mac with Apple Intelligence, sentences Bloodcast can't read are rewritten by Apple's on-device model. That takes about a second. The card shows how it was read, and Bloodcast still does the math itself. The model can't suggest shutting down, sleeping or anything else that would interrupt you.
 
-For everything else, `Tab` asks Apple Intelligence on your Mac. Nothing here goes online except when you pick Google. There's no weather, stocks or flight tracking.
+On Mac, `Tab` asks your default Ask AI provider. Apple Intelligence is the default until you choose another provider in Settings. There's no weather, stocks or flight tracking.
 
 ## Emoji and symbols
 
@@ -93,13 +97,16 @@ This is off until you turn it on, because it can pick up sensitive things. It ke
 
 ## Ask AI
 
-Type a question and choose who answers.
+Open **Bloodcast Settings → Ask AI** to choose a default. On Mac, type a question on the home screen and press `Tab` to use it. Open **Ask AI** to choose a different provider for one question. Press `Esc` to cancel.
 
 - **Apple Intelligence** runs on your Mac, if it supports it and has it turned on.
 - **Ollama** runs locally on `127.0.0.1:11434`. It uses `llama3.2` unless you set `BLOODCAST_OLLAMA_MODEL`. You need to download the model yourself.
+- **Codex CLI** and **Claude Code** use the command line tools installed on your computer. Sign in from Terminal with `codex login` or `claude auth login`. Bloodcast runs a new noninteractive session for each question. You don’t need a separate Bloodcast API key.
 - **OpenAI** and **Anthropic** need `BLOODCAST_OPENAI_KEY` or `BLOODCAST_ANTHROPIC_KEY`. Change the model with `BLOODCAST_OPENAI_MODEL` or `BLOODCAST_ANTHROPIC_MODEL`.
 
-Bloodcast asks before it sends anything to the cloud, and local questions never fall back to it.
+The CLIs run locally and may send your question to a remote model. Bloodcast asks for confirmation before CLI and cloud requests. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
+
+Bloodcast looks on `PATH` and in common installation folders. On Windows, use native executables. To choose another executable, set `BLOODCAST_CODEX_PATH` or `BLOODCAST_CLAUDE_PATH` to its absolute path in Bloodcast’s environment. Set `BLOODCAST_CODEX_MODEL` or `BLOODCAST_CLAUDE_MODEL` to pass a model name. Restart Bloodcast after changing these variables.
 
 ## Extensions
 
