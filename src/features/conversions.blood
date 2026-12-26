@@ -41,26 +41,63 @@ priv struct Rates {
     ]
 }
 
-priv fn load_rates(data: str) -> Rates needs { std.sys.Fs } {
-    let fallback = Rates {}
-    let path = std.path.join(data, "rates.json")
-    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, 8192) catch { std.sys.IoError { .. } => return fallback }
-    let sheet = std.json.decode_bytes<RateSheet>(bytes.view_of()) catch { std.json.Bad { .. } => return fallback }
-    let date = std.time.parse_date(sheet.date) catch { std.Malformed { .. } => return fallback }
-    if std.time.format_date(date) != sheet.date || sheet.date < fallback.date { return fallback }
+priv fn checked_rates(sheet: RateSheet) -> Option<Rates> {
+    let oldest = Rates {}
+    let date = std.time.parse_date(sheet.date) catch { std.Malformed { .. } => return .None }
+    if std.time.format_date(date) != sheet.date || sheet.date < oldest.date { return .None }
     let codes: Vec<str> = []
     for q in sheet.quotes {
-        if q.code.len() != 3 || q.code == "EUR" || codes.contains(q.code) { return fallback }
+        if q.code.len() != 3 || q.code == "EUR" || codes.contains(q.code) { return .None }
         for i in 0..3u64 {
-            if q.code.byte(i) < 'A' || q.code.byte(i) > 'Z' { return fallback }
+            if q.code.byte(i) < 'A' || q.code.byte(i) > 'Z' { return .None }
         }
-        if !std.f64.is_finite(q.per_euro) || q.per_euro <= 0.0 { return fallback }
+        if !std.f64.is_finite(q.per_euro) || q.per_euro <= 0.0 { return .None }
         codes.push(q.code.clone())
     }
-    for code in ["USD", "DKK", "GBP"] {
-        if !codes.contains(code) { return fallback }
+    for code in ["USD", "DKK", "GBP"] { if !codes.contains(code) { return .None } }
+    .Some(Rates { date: sheet.date.clone(), quotes: sheet.quotes.clone() })
+}
+
+priv fn load_rates(data: str) -> Rates needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(std.path.join(data, "rates.json"), 8192) catch { std.sys.IoError { .. } => return Rates {} }
+    let sheet = std.json.decode_bytes<RateSheet>(bytes.view_of()) catch { std.json.Bad { .. } => return Rates {} }
+    checked_rates(sheet) ?? Rates {}
+}
+
+priv fn quoted(text: str, name: str) -> str {
+    let plain = text.replace("\"", "'")
+    let from = plain.find("$name='") ?? return ""
+    let rest = plain[from + name.len() + 2..]
+    rest[..rest.find("'") ?? 0].clone()
+}
+
+priv fn read_feed(xml: str) -> Option<Rates> {
+    if xml.len() > 65536 || std.text.count(xml, " time=") != 1 { return .None }
+    let sheet = RateSheet { date: "", quotes: [] }
+    for cube in xml.split("<Cube ") {
+        let day = quoted(cube, "time")
+        if !day.is_empty() { sheet.date = day; continue }
+        let code = quoted(cube, "currency")
+        if code.is_empty() { continue }
+        sheet.quotes.push(Quote { code, per_euro: std.num.parse_f64(quoted(cube, "rate")) ?? 0.0 })
     }
-    Rates { date: sheet.date, quotes: sheet.quotes }
+    checked_rates(sheet)
+}
+
+priv fn rates_job() -> Job {
+    let curl = if std.os.target() is .MacOs { "/usr/bin/curl" } else { "curl" }
+    Job { kind: "rates", argv: [curl, "-fsS", "--proto", "=https", "--max-time", "10", "--max-filesize", "65536", "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"], seconds: 15 }
+}
+
+priv fn finish_rates(mut s: State, xml: str) needs { std.sys.Fs } {
+    s.rates_busy = false
+    s.changed = true
+    s.notice = "Update failed. Previous rates retained."
+    let .Some(rates) = read_feed(xml) else { return }
+    std.sys.Fs.write_atomic(std.path.join(s.data, "rates.json"), std.json.encode(RateSheet { date: rates.date.clone(), quotes: rates.quotes.clone() })) catch { std.sys.IoError { .. } => return }
+    s.notice = "ECB reference rates · ${rates.date}"
+    s.rates = rates
+    if s.page == .Home || s.page == .Calculator { refresh(mut s) }
 }
 
 priv fn conversion_text(query: str) -> str {

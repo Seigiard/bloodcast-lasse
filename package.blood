@@ -12,6 +12,7 @@ Package {
                 "native/macos/Rendering.m",
                 "native/macos/GlassMenu.m",
                 "native/macos/Dialogs.m",
+                "native/macos/Onboarding.m",
                 "native/macos/WindowManagement.m",
                 "native/macos/Clipboard.m",
                 "native/macos/Updates.m",

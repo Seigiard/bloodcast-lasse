@@ -31,6 +31,8 @@ priv extern service Native {
     fn copy(text: [u8]) -> u32 = "bc_copy"
     fn paste(text: [u8]) -> u32 = "bc_paste"
     fn clipboard(mut text: [u8]) -> u32 = "bc_clipboard"
+    fn copied() -> u32 = "bc_copied"
+    fn tidy() = "bc_tidy"
     fn rich(mut data: [u8]) -> u32 = "bc_rich"
     fn copy_rich(kind: u32, data: [u8]) -> u32 = "bc_copy_rich"
     fn thumbnail(data: [u8]) = "bc_thumbnail"

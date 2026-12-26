@@ -69,3 +69,24 @@ test "ECB cache accepts only complete dated rates" {
         }
     }
 }
+
+test "reads one complete ECB daily release and keeps the saved rates when a refresh fails" {
+    let daily = """
+<Cube><Cube time='2026-12-28'>
+  <Cube currency='DKK' rate='7.4748'/>
+  <Cube currency="USD" rate="1.0695"/>
+  <Cube currency='GBP' rate='0.83718'/>
+</Cube></Cube>
+"""
+    let .Some(rates) = read_feed(daily) else { assert false; return }
+    assert rates.date == "2026-12-28" && rates.quotes.len() == 3 && rates.quotes[1].code == "USD" && rates.quotes[1].per_euro == 1.0695
+    let broken: Vec<str> = ["$daily$daily", daily.replace("12-28", "02-30"), daily.replace("USD", "CAD"), daily.replace("DKK", "USD"), daily.replace("7.4748", "0"), daily.replace("1.0695", "NaN"), "<html>", "", std.text.repeat("x", 65537)]
+    for xml in broken { assert read_feed(xml) is .None }
+    provide { std.sys.MemFs } {
+        let s = State { home: "/", assets: "/", data: "/", rates_busy: true }
+        finish_rates(mut s, daily)
+        assert !s.rates_busy && s.rates.date == "2026-12-28" && load_rates("/").date == "2026-12-28"
+        for xml in broken { finish_rates(mut s, xml) }
+        assert load_rates("/").date == "2026-12-28" && s.notice.starts_with("Update failed")
+    }
+}

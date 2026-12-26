@@ -105,6 +105,24 @@ void dissolve(NSView *view, CGFloat band) {
     view.layer.mask = mask;
 }
 
+// One small bitmap in the window's own colours, instead of every size in the app's icon file.
+static NSImage *flattened(NSImage *source, CGFloat side) {
+    CGFloat scale = app.window.backingScaleFactor ?: 2;
+    CGColorSpaceRef space = app.window.colorSpace.CGColorSpace ?: NSColorSpace.sRGBColorSpace.CGColorSpace;
+    CGContextRef context = CGBitmapContextCreate(NULL, side * scale, side * scale, 8, 0, space, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
+    if (!context) return source;
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:context flipped:NO];
+    NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationHigh;
+    [source drawInRect:NSMakeRect(0, 0, side * scale, side * scale)];
+    [NSGraphicsContext restoreGraphicsState];
+    CGImageRef bitmap = CGBitmapContextCreateImage(context);
+    CGContextRelease(context);
+    NSImage *image = [[NSImage alloc] initWithCGImage:bitmap size:NSMakeSize(side, side)];
+    CGImageRelease(bitmap);
+    return image;
+}
+
 NSImage *icon(NSString *path, uint32_t rgb) {
     NSString *key = [NSString stringWithFormat:@"%u:%@", rgb, path];
     NSImage *cached = [app.icons objectForKey:key];
@@ -136,7 +154,7 @@ NSImage *icon(NSString *path, uint32_t rgb) {
                 CFRelease(source);
             }
         }
-        if (!image) image = [NSWorkspace.sharedWorkspace iconForFile:path];
+        if (!image) image = flattened([NSWorkspace.sharedWorkspace iconForFile:path], app.layout == 3 ? 96 : 24);
     }
     if (image) [app.icons setObject:image forKey:key];
     return image;

@@ -28,13 +28,37 @@ priv fn pump(mut s: State, mut child: std.sys.PipeChild, mut buffer: std.bytes.B
     true
 }
 
-priv fn start_bridge(mut s: State) -> Option<std.sys.PipeChild> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+priv fn runtime_folder(s: State) -> str needs { std.sys.Fs } {
+    let script = std.sys.Fs.read_text(std.path.join(s.assets, "bridge/runtime.sh")) ?? ""
+    let node = ""
+    let esbuild = ""
+    for line in script.lines() {
+        if line.starts_with("node=") { node = line[5..].clone() }
+        if line.starts_with("esbuild=") { esbuild = line[8..].clone() }
+    }
+    std.path.join(s.data, "runtime/$node-$esbuild")
+}
+
+priv fn node_path(s: State) -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("BLOODCAST_NODE") is .Some(node) { return node }
+    let built = std.sys.Fs.read_text(std.path.join(s.assets, "node-path")) ?? ""
+    if !built.is_empty() { return built.trim() }
+    if !(std.os.target() is .MacOs) { return "node" }
+    let folder = runtime_folder(s)
+    if std.sys.Fs.exists(std.path.join(folder, "ready")) ?? false { std.path.join(folder, "bin/node") } else { "" }
+}
+
+priv fn fetch_runtime(mut s: State) {
+    s.fetching = true
+    s.notice = "Downloading support files…"
+    s.changed = true
+    request_job(mut s, move Job { kind: "runtime", argv: ["/bin/sh", std.path.join(s.assets, "bridge/runtime.sh"), std.path.join(s.data, "runtime")], seconds: 900 })
+}
+
+priv fn start_bridge(mut s: State, node: str) -> Option<std.sys.PipeChild> needs { std.sys.Process, std.sys.Fs } {
     let script = std.path.join(s.assets, "bridge/host.cjs")
     if !(std.sys.Fs.exists(script) ?? false) { return .None }
-    let bundled = std.path.join(s.assets, "../MacOS/node")
-    let local = if std.sys.Fs.exists(bundled) ?? false { bundled } else { (std.sys.Fs.read_text(std.path.join(s.assets, "node-path")) ?? "node").trim().clone() }
-    let node = std.sys.Env.var("BLOODCAST_NODE") ?? local
-    let command = std.sys.argv_command([node, script, std.path.join(s.data, "extensions"), std.path.join(s.data, "storage")])
+    let command = std.sys.argv_command([node.clone(), script, std.path.join(s.data, "extensions"), std.path.join(s.data, "storage")])
     command.stdout = .Capture
     command.stderr = .Inherit
     let child = std.sys.spawn_stdin(command) catch { std.sys.IoError { .. } => return .None }

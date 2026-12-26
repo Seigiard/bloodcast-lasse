@@ -91,62 +91,8 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
     }
 }
 
-static void tutorialRow(NSView *body, NSString *title, NSString *key, CGFloat y) {
-    [body addSubview:label(title, NSMakeRect(37, y, 275, 20), 14, NSFontWeightRegular, NSColor.labelColor)];
-    NSTextField *value = label(key, NSMakeRect(300, y, 155, 20), 14, NSFontWeightMedium, NSColor.secondaryLabelColor);
-    value.alignment = NSTextAlignmentRight;
-    [body addSubview:value];
-}
-
-void bc_welcome(uint32_t flags, uint32_t light, uint32_t history, const uint8_t *logo, size_t len) {
-    @autoreleasepool {
-        Preferences *window = auxiliary(@"Welcome to Bloodcast", 492, 476);
-        window.titleVisibility = NSWindowTitleHidden;
-        window.titlebarAppearsTransparent = YES;
-        app.welcome = window;
-        NSView *body = window.contentView;
-        NSImage *iconImage = [[NSImage alloc] initWithContentsOfFile:str(logo,len)];
-        NSImageView *mark = [NSImageView imageViewWithImage:iconImage ?: NSApp.applicationIconImage];
-        mark.frame = NSMakeRect(29, 397, 74, 74);
-        [body addSubview:mark];
-        [body addSubview:label(@"Welcome to Bloodcast", NSMakeRect(36, 351, 426, 34), 26, NSFontWeightMedium, NSColor.labelColor)];
-        [body addSubview:label(@"Find apps, take notes and run commands from your keyboard.", NSMakeRect(37, 323, 431, 22), 13, NSFontWeightRegular, NSColor.secondaryLabelColor)];
-        tutorialRow(body, @"Show or hide Bloodcast", flags & 8 ? @"⌃  ⌥  Space" : flags & 2 ? @"⌥  Space" : @"Open the app", 271);
-        tutorialRow(body, @"Run the selected command", @"Return  ↵", 234);
-        tutorialRow(body, @"See more actions", @"⌘  K", 197);
-        NSBox *divider = [[NSBox alloc] initWithFrame:NSMakeRect(37, 176, 418, 1)];
-        divider.boxType = NSBoxSeparator;
-        [body addSubview:divider];
-        tutorialRow(body, @"Launcher appearance", @"", 135);
-        NSPopUpButton *picker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(345, 132, 113, 27) pullsDown:NO];
-        [picker addItemsWithTitles:@[@"Dark", @"Light"]];
-        [picker selectItemAtIndex:light ? 1 : 0];
-        [picker setAccessibilityLabel:@"Launcher appearance"];
-        app.appearancePicker = picker;
-        [body addSubview:picker];
-        tutorialRow(body, @"Clipboard history", @"", 96);
-        [body addSubview:label(@"Text, images and files. In memory by default.", NSMakeRect(37, 76, 344, 18), 12, NSFontWeightRegular, NSColor.secondaryLabelColor)];
-        NSSwitch *toggle = preferenceSwitch(@"Clipboard history", 17, history);
-        toggle.target = nil;
-        toggle.action = NULL;
-        toggle.frame = NSMakeRect(413, 94, 42, 24);
-        app.history = toggle;
-        [body addSubview:toggle];
-        NSButton *start = [NSButton buttonWithTitle:@"Start Searching" target:app action:@selector(finishWelcome:)];
-        start.frame = NSMakeRect(313, 18, 147, 34);
-        start.keyEquivalent = @"\r";
-        start.tag = 0;
-        NSButton *store = [NSButton buttonWithTitle:@"Open Store" target:app action:@selector(finishWelcome:)];
-        store.tag = 1;
-        store.frame = NSMakeRect(194, 18, 114, 34);
-        [body addSubview:store];
-        [body addSubview:start];
-        present(window);
-    }
-}
-
 static void preferenceRow(NSView *body, CGFloat y, NSString *name, NSString *description, NSView *control) {
-    CGFloat center = 354 - y;
+    CGFloat center = 418 - y;
     [body addSubview:label(name, NSMakeRect(24, center - (description ? 0 : 9), 260, 18), 13, NSFontWeightMedium, NSColor.labelColor)];
     if (description) {
         [body addSubview:label(description, NSMakeRect(24, center - 18, 350, 16), 12, NSFontWeightRegular, NSColor.secondaryLabelColor)];
@@ -162,7 +108,7 @@ static void preferenceRow(NSView *body, CGFloat y, NSString *name, NSString *des
 
 void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags) {
     @autoreleasepool {
-        Preferences *prefs = [[Preferences alloc] initWithContentRect:NSMakeRect(0, 0, 480, 354)
+        Preferences *prefs = [[Preferences alloc] initWithContentRect:NSMakeRect(0, 0, 480, 418)
             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
             backing:NSBackingStoreBuffered defer:NO];
         prefs.releasedWhenClosed = NO;
@@ -185,17 +131,18 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
         transparency.enabled = !reduced;
         preferenceRow(body, 128, @"Translucent background", reduced ? @"Reduce Transparency is on in System Settings." : @"Show the desktop through the launcher.", transparency);
         preferenceRow(body, 188, @"Clipboard history", (flags & 32) ? @"Encrypted on disk. Turning off clears saved entries." : @"Text, images and file references in memory.", preferenceSwitch(@"Clipboard history", 17, history));
-        for (NSNumber *y in @[@126, @254]) {
+        for (NSNumber *y in @[@190, @318]) {
             NSBox *rule = [[NSBox alloc] initWithFrame:NSMakeRect(24, y.doubleValue, 432, 1)];
             rule.boxType = NSBoxSeparator;
             [body addSubview:rule];
         }
         NSButton *open = [NSButton buttonWithTitle:@"Open Folder…" target:app action:@selector(button:)];
         open.tag = 19;
-        preferenceRow(body, 258, @"Raycast extensions", nil, open);
+        preferenceRow(body, 262, @"Raycast extensions", (flags & 256) ? @"Turning off hides them and removes about 160 MB." : @"Adds the Store. Downloads about 35 MB.", preferenceSwitch(@"Raycast extensions", 39, flags & 256));
+        preferenceRow(body, 322, @"Extensions folder", nil, open);
         NSButton *refresh = [NSButton buttonWithTitle:@"Refresh" target:app action:@selector(button:)];
         refresh.tag = 20;
-        preferenceRow(body, 308, @"Applications and extensions", nil, refresh);
+        preferenceRow(body, 372, @"Applications and extensions", nil, refresh);
         [prefs center];
         [NSApp activate];
         [prefs makeKeyAndOrderFront:nil];

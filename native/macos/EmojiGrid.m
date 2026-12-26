@@ -18,10 +18,13 @@ static const NSInteger perRow = 8;
     NSMutableArray<GridSection *> *_sections;
     NSInteger _selected, _hovered;
     NSColor *_tint;
+    NSMutableDictionary<NSNumber *, CALayer *> *_tiles;
 }
 - (instancetype)initWithFrame:(NSRect)frame {
     if ((self = [super initWithFrame:frame])) {
         _selected = _hovered = -1;
+        _tiles = [NSMutableDictionary new];
+        self.wantsLayer = YES;
         NSTrackingAreaOptions options = NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect;
         [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect options:options owner:self userInfo:nil]];
         [self setAccessibilityElement:YES];
@@ -31,6 +34,18 @@ static const NSInteger perRow = 8;
     return self;
 }
 - (BOOL)isFlipped { return YES; }
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer {}
+- (void)viewDidMoveToSuperview {
+    [super viewDidMoveToSuperview];
+    NSClipView *clip = self.enclosingScrollView.contentView;
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    if (!clip) return;
+    clip.postsBoundsChangedNotifications = YES;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(fill) name:NSViewBoundsDidChangeNotification object:clip];
+}
+- (void)viewDidChangeEffectiveAppearance { [self redraw]; }
+- (void)viewDidChangeBackingProperties { [self redraw]; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (void)load:(NSData *)data {
     if ([_data isEqual:data]) return;
@@ -58,7 +73,7 @@ static const NSInteger perRow = 8;
     }
     if (_sections.count) top += headerHeight + [self rows:_sections.lastObject] * (cellSide + cellGap);
     [self setFrameSize:NSMakeSize(panelWidth, MAX(top, listHeight - footerInset))];
-    self.needsDisplay = YES;
+    [self redraw];
 }
 - (NSInteger)rows:(GridSection *)section { return (section.count + perRow - 1) / perRow; }
 - (NSRect)cell:(NSInteger)index {
@@ -83,16 +98,14 @@ static const NSInteger perRow = 8;
     }
     return -1;
 }
-- (void)invalidate:(NSInteger)index {
-    if (index >= 0) [self setNeedsDisplayInRect:NSInsetRect([self cell:index], -2, -2)];
-}
 - (void)select:(NSInteger)index {
     if (index >= (NSInteger)_glyphs.count) return;
     if (index != _selected) {
-        [self invalidate:_selected];
+        NSInteger last = _selected;
         _selected = index;
-        _tint = tintOf(_glyphs[index]);
-        [self invalidate:index];
+        _tint = index < 0 ? nil : tintOf(_glyphs[index]);
+        [self paint:last];
+        [self paint:index];
         [self setAccessibilityValue:app.status.stringValue];
     }
     NSRect cell = [self cell:index];
@@ -105,9 +118,10 @@ static const NSInteger perRow = 8;
 }
 - (void)hover:(NSInteger)index {
     if (index == _hovered) return;
-    [self invalidate:_hovered];
+    NSInteger last = _hovered;
     _hovered = index;
-    [self invalidate:index];
+    [self paint:last];
+    [self paint:index];
 }
 - (void)mouseMoved:(NSEvent *)event { [self hover:[self indexAt:[self convertPoint:event.locationInWindow fromView:nil]]]; }
 - (void)mouseExited:(NSEvent *)event { [self hover:-1]; }
@@ -148,44 +162,111 @@ static NSColor *tintOf(NSString *glyph) {
     return [NSColor colorWithSRGBRed:sum[0] / total green:sum[1] / total blue:sum[2] / total alpha:1];
 }
 
-- (void)drawCell:(NSInteger)index text:(BOOL)text {
-    NSRect rect = [self cell:index];
-    NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:12 yRadius:12];
-    BOOL selected = index == _selected;
-    [[NSColor.labelColor colorWithAlphaComponent:index == _hovered && !selected ? 0.10 : 0.05] setFill];
-    [shape fill];
-    if (selected) {
-        [[_tint colorWithAlphaComponent:0.30] setFill];
-        [shape fill];
-        NSBezierPath *edge = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(rect, 1, 1) xRadius:11 yRadius:11];
-        edge.lineWidth = 2;
-        [[_tint blendedColorWithFraction:0.6 ofColor:NSColor.labelColor] ?: NSColor.labelColor setStroke];
-        [edge stroke];
-    }
-    NSString *glyph = _glyphs[index];
-    NSDictionary *style = @{NSFontAttributeName:[NSFont systemFontOfSize:text ? 30 : 36], NSForegroundColorAttributeName:NSColor.labelColor};
-    NSSize size = [glyph sizeWithAttributes:style];
-    [glyph drawAtPoint:NSMakePoint(NSMidX(rect) - size.width / 2, NSMidY(rect) - size.height / 2) withAttributes:style];
+- (CGImageRef)picture:(NSString *)text style:(NSDictionary *)style CF_RETURNS_RETAINED {
+    CGFloat scale = self.window.backingScaleFactor ?: 2;
+    NSSize size = [text sizeWithAttributes:style];
+    CGContextRef context = CGBitmapContextCreate(NULL, ceil(size.width * scale), ceil(size.height * scale), 8, 0,
+        NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    if (!context) return NULL;
+    CGContextScaleCTM(context, scale, scale);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:context flipped:NO];
+    [text drawAtPoint:NSZeroPoint withAttributes:style];
+    [NSGraphicsContext restoreGraphicsState];
+    CGImageRef image = CGBitmapContextCreateImage(context);
+    CGContextRelease(context);
+    return image;
 }
-- (void)drawRect:(NSRect)dirty {
-    for (GridSection *section in _sections) {
-        CGFloat body = section.top + headerHeight, bottom = body + [self rows:section] * (cellSide + cellGap);
-        if (bottom < NSMinY(dirty)) continue;
-        if (section.top > NSMaxY(dirty)) break;
-        if (body > NSMinY(dirty)) {
-            NSDictionary *name = @{NSFontAttributeName:[NSFont systemFontOfSize:12 weight:NSFontWeightMedium], NSForegroundColorAttributeName:subdued()};
-            NSDictionary *count = @{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular], NSForegroundColorAttributeName:ink(0.42)};
-            [section.title drawAtPoint:NSMakePoint(gridInset, section.top + 15) withAttributes:name];
-            [@(section.count).stringValue drawAtPoint:NSMakePoint(gridInset + [section.title sizeWithAttributes:name].width + 10, section.top + 15) withAttributes:count];
-        }
-        BOOL text = [@[@"Arrows", @"Currency", @"Math", @"Punctuation", @"Keys"] containsObject:section.title];
-        NSInteger from = MAX(0, (NSInteger)((NSMinY(dirty) - body) / (cellSide + cellGap))) * perRow;
-        NSInteger to = MIN(section.count, ((NSInteger)((NSMaxY(dirty) - body) / (cellSide + cellGap)) + 1) * perRow);
-        for (NSInteger i = from; i < to; i++) {
-            NSRect cell = [self cell:section.start + i];
-            if (NSIntersectsRect(cell, dirty)) [self drawCell:section.start + i text:text];
-        }
+- (CALayer *)layerFor:(NSNumber *)key {
+    CALayer *layer = _tiles[key];
+    if (layer) return layer;
+    layer = [CALayer layer];
+    layer.contentsScale = self.window.backingScaleFactor ?: 2;
+    layer.contentsGravity = kCAGravityCenter;
+    [self.layer addSublayer:layer];
+    return _tiles[key] = layer;
+}
+- (void)paint:(NSInteger)index {
+    CALayer *tile = index < 0 ? nil : _tiles[@(index)];
+    if (!tile) return;
+    [CATransaction begin];
+    CATransaction.disableActions = YES;
+    [self.effectiveAppearance performAsCurrentDrawingAppearance:^{
+        BOOL selected = index == self->_selected;
+        NSColor *fill = selected ? [self->_tint colorWithAlphaComponent:0.32] : [NSColor.labelColor colorWithAlphaComponent:index == self->_hovered ? 0.10 : 0.05];
+        tile.backgroundColor = fill.CGColor;
+        tile.borderWidth = selected ? 2 : 0;
+        tile.borderColor = selected ? ([self->_tint blendedColorWithFraction:0.6 ofColor:NSColor.labelColor] ?: NSColor.labelColor).CGColor : nil;
+    }];
+    [CATransaction commit];
+}
+- (void)addTitle:(GridSection *)section key:(NSNumber *)key {
+    NSDictionary *name = @{NSFontAttributeName:[NSFont systemFontOfSize:12 weight:NSFontWeightMedium], NSForegroundColorAttributeName:subdued()};
+    NSDictionary *count = @{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular], NSForegroundColorAttributeName:ink(0.42)};
+    CALayer *row = [self layerFor:key];
+    CGFloat x = gridInset;
+    row.frame = NSMakeRect(0, section.top, 0, 0);
+    for (NSArray *part in @[@[section.title, name], @[@(section.count).stringValue, count]]) {
+        NSSize size = [part[0] sizeWithAttributes:part[1]];
+        CALayer *label = [CALayer layer];
+        label.contentsScale = row.contentsScale;
+        label.contentsGravity = kCAGravityCenter;
+        label.contents = CFBridgingRelease([self picture:part[0] style:part[1]]);
+        label.frame = NSMakeRect(x, 15, ceil(size.width), ceil(size.height));
+        [row addSublayer:label];
+        x += ceil(size.width) + 10;
     }
+}
+- (void)redraw {
+    for (CALayer *tile in _tiles.allValues) [tile removeFromSuperlayer];
+    [_tiles removeAllObjects];
+    [self fill];
+}
+// Only the tiles near the visible part exist. Drawing the page as one view makes
+// Core Graphics reach for the GPU, which costs about 80 MB while the page is open.
+- (void)fill {
+    if (!self.window || !_sections.count) return;
+    NSRect near = NSInsetRect(self.enclosingScrollView.contentView.bounds, 0, -2 * (cellSide + cellGap));
+    NSMutableSet<NSNumber *> *kept = [NSMutableSet new];
+    [CATransaction begin];
+    CATransaction.disableActions = YES;
+    [self.effectiveAppearance performAsCurrentDrawingAppearance:^{
+        for (GridSection *section in self->_sections) {
+            CGFloat body = section.top + headerHeight, bottom = body + [self rows:section] * (cellSide + cellGap);
+            if (bottom < NSMinY(near)) continue;
+            if (section.top > NSMaxY(near)) break;
+            if (body > NSMinY(near)) {
+                NSNumber *key = @(-1 - section.start);
+                [kept addObject:key];
+                if (!self->_tiles[key]) [self addTitle:section key:key];
+            }
+            BOOL text = [@[@"Arrows", @"Currency", @"Math", @"Punctuation", @"Keys"] containsObject:section.title];
+            NSDictionary *style = @{NSFontAttributeName:[NSFont systemFontOfSize:text ? 30 : 36], NSForegroundColorAttributeName:NSColor.labelColor};
+            NSInteger from = MAX(0, (NSInteger)((NSMinY(near) - body) / (cellSide + cellGap))) * perRow;
+            NSInteger to = MIN(section.count, ((NSInteger)((NSMaxY(near) - body) / (cellSide + cellGap)) + 1) * perRow);
+            for (NSInteger i = from; i < to; i++) {
+                NSNumber *key = @(section.start + i);
+                [kept addObject:key];
+                if (self->_tiles[key]) continue;
+                CALayer *tile = [self layerFor:key];
+                tile.frame = [self cell:key.integerValue];
+                tile.cornerRadius = 12;
+                tile.cornerCurve = kCACornerCurveContinuous;
+                tile.contents = CFBridgingRelease([self picture:self->_glyphs[key.integerValue] style:style]);
+                [self paint:key.integerValue];
+            }
+        }
+    }];
+    for (NSNumber *key in _tiles.allKeys)
+        if (![kept containsObject:key]) {
+            [_tiles[key] removeFromSuperlayer];
+            [_tiles removeObjectForKey:key];
+        }
+    [CATransaction commit];
+}
+- (void)viewDidMoveToWindow {
+    [super viewDidMoveToWindow];
+    [self redraw];
 }
 @end
 

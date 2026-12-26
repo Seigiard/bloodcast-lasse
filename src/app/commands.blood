@@ -139,7 +139,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
             if !s.rates_busy {
                 s.rates_busy = true
                 s.notice = "Fetching ECB reference rates…"
-                s.outbox.push("{\"op\":\"rates\"}")
+                request_job(mut s, move rates_job())
             }
         }
         "snippets" | "create-snippet" | "quicklinks" | "create-quicklink" => shortcut_command(mut s, row.id)

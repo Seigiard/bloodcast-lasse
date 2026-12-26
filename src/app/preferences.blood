@@ -5,7 +5,7 @@ priv fn show_settings(mut s: State) needs { Native } {
     s.visible = false
     Native.show(0)
     navigate(mut s, .Home)
-    Native.settings(flag(s.settings.light), flag(s.settings.glass), flag(s.settings.history), s.capabilities | (flag(s.settings.encrypted) << 5))
+    Native.settings(flag(s.settings.light), flag(s.settings.glass), flag(s.settings.history), s.capabilities | (flag(s.settings.encrypted) << 5) | (flag(s.settings.extensions) << 8))
 }
 
 priv fn welcome(mut s: State) needs { Native } {
@@ -13,7 +13,7 @@ priv fn welcome(mut s: State) needs { Native } {
     s.visible = false
     Native.show(0)
     navigate(mut s, .Home)
-    Native.welcome(s.capabilities, flag(s.settings.light), flag(s.settings.history), std.path.join(s.assets, "icons/bloodcast.png"))
+    Native.welcome(s.capabilities | (flag(s.settings.extensions) << 8), flag(s.settings.light), flag(s.settings.history), std.path.join(s.assets, "icons/bloodcast.png"))
 }
 
 priv fn show_panel(mut s: State) needs { Native } {
@@ -21,6 +21,24 @@ priv fn show_panel(mut s: State) needs { Native } {
     s.visible = true
     render(s)
     Native.show(1)
+}
+
+priv fn use_extensions(mut s: State, on: bool) needs { std.sys.Fs, std.sys.Env } {
+    if s.settings.extensions != on {
+        s.settings.extensions = on
+        s.save = true
+        reload(mut s)
+    }
+    if on { prepare_extensions(mut s); return }
+    s.fetching = false
+    s.jobs.retain { job => job.kind != "runtime" }
+    let runtime = std.path.join(s.data, "runtime")
+    if s.settings.encrypted || !(std.sys.Fs.exists(runtime) ?? false) { return }
+    std.sys.Fs.remove_tree(runtime) catch { std.sys.IoError { .. } => { s.notice = "Couldn’t remove the extension files" } }
+}
+
+priv fn prepare_extensions(mut s: State) needs { std.sys.Fs, std.sys.Env } {
+    if s.settings.extensions && !s.fetching && node_path(s).is_empty() { fetch_runtime(mut s) }
 }
 
 priv fn update_preference(mut s: State, code: u32, value: bool) {

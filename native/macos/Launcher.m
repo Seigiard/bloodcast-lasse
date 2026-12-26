@@ -1,4 +1,5 @@
 #import "Launcher.h"
+#import <malloc/malloc.h>
 
 NSString *str(const uint8_t *p, size_t n) {
     return n ? [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding] ?: @"" : @"";
@@ -100,13 +101,7 @@ static void underlapFooter(NSScrollView *scroll) {
 - (void)windowWillClose:(NSNotification *)note {
     if (note.object == _preferences) emit(21);
     if (note.object == _editor && !_accepted) emit(23);
-    if (note.object == _welcome && !_accepted) emit(25);
-}
-- (void)finishWelcome:(NSButton *)sender {
-    _accepted = YES;
-    emit(24 | (_appearancePicker.indexOfSelectedItem == 1 ? 256 : 0) |
-         (_history.state == NSControlStateValueOn ? 512 : 0) | (sender.tag ? 1024 : 0));
-    [_welcome close];
+    if (note.object == _welcome && !_accepted) { leaveGuide(); emit(25); }
 }
 - (void)saveNote:(id)sender {
     NSData *data = [_note.string dataUsingEncoding:NSUTF8StringEncoding];
@@ -274,6 +269,8 @@ static void underlapFooter(NSScrollView *scroll) {
 - (void)setup {
     NSRect bounds = NSMakeRect(0, 0, panelWidth, panelHeight);
     _window = [[Panel alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+    // Matching the display's own profile here costs about 9 MB of conversion tables.
+    _window.colorSpace = NSColorSpace.sRGBColorSpace;
     _window.title = @"Bloodcast";
     _window.delegate = self;
     _window.level = NSFloatingWindowLevel;
@@ -418,7 +415,7 @@ static OSStatus hot(EventHandlerCallRef call, EventRef event, void *context) {
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(key), NULL, &key) != noErr)
         return eventNotHandledErr;
     if (key.signature == 'BcKy') emit(34 | (key.id << 8));
-    else if (key.signature == 'Bcas') emit(9);
+    else if (key.signature == 'Bcas') { if (!heardShortcut()) emit(9); }
     else return eventNotHandledErr;
     return noErr;
 }
@@ -491,6 +488,19 @@ void bc_show(uint32_t visible) {
         [app.window makeFirstResponder:app.field];
         arrive(window.contentView, 0, -7, 0.19);
     }
+}
+
+void bc_tidy(void) {
+    @autoreleasepool {
+        if (app.shown) return;
+        app.rows = [NSMutableArray new];
+        [app.table reloadData];
+        app.tiles.documentView.subviews = @[];
+        app.thumbnail.image = nil;
+        [app.emoji load:[NSData data]];
+        [app.icons removeAllObjects];
+    }
+    malloc_zone_pressure_relief(NULL, 0);
 }
 
 void bc_close(void) {

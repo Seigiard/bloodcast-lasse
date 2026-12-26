@@ -17,7 +17,15 @@ priv fn ask_rows(mut s: State) {
     s.rows.push(Row { id: "anthropic", title: "Anthropic", subtitle: "Requires your API key", group: "Cloud", icon: "globe", actions: ["Send Question…"] })
 }
 
-priv fn ask_action(mut s: State, row: Row, label: str) needs { Native } {
+priv fn finish_ask(mut s: State, text: str, error: str) {
+    s.asking = false
+    s.answer = text.clone()
+    s.notice = if text.is_empty() { error.clone() } else { "" }
+    s.changed = true
+    if s.page == .Ask { refresh(mut s) }
+}
+
+priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.Process, std.sys.Fs } {
     if row.id == "answer" {
         if label == "Save as Note" {
             let content = "${s.query}\n\n${s.answer}"
@@ -31,6 +39,11 @@ priv fn ask_action(mut s: State, row: Row, label: str) needs { Native } {
     if row.group == "Cloud" && Native.confirm("Send this question to ${row.title}?", "Only your typed question is sent. Your provider may charge for the request.", "Send Question", 0) == 0 { return }
     s.asking = true
     s.ask_id += 1
+    if row.id == "apple" {
+        request_job(mut s, move Job { kind: "ask", argv: [assistant_path(), "ask"], input: std.bytes.of_str(s.query), seq: s.ask_id, seconds: 60 })
+        ask_rows(mut s)
+        return
+    }
     s.outbox.push("{\"op\":\"ask\",\"seq\":${s.ask_id},\"provider\":${std.json.encode(row.id)},\"prompt\":${std.json.encode(s.query)}}")
     ask_rows(mut s)
 }

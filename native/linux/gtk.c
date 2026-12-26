@@ -1396,6 +1396,19 @@ static GtkWidget *history_control(GtkWidget *box, uint32_t history) {
     return toggle;
 }
 
+static GtkWidget *extensions_control(GtkWidget *box, uint32_t flags) {
+    GtkWidget *toggle = gtk_switch_new();
+    gtk_switch_set_active(GTK_SWITCH(toggle), (flags & 256) != 0);
+    preference(box, "Raycast extensions", "Adds the Raycast Store. Needs Node 22 or newer.", toggle);
+    return toggle;
+}
+
+static void extensions_changed(GtkSwitch *toggle, GParamSpec *spec, gpointer data) {
+    (void)spec;
+    (void)data;
+    enqueue(39 | (gtk_switch_get_active(toggle) << 8));
+}
+
 void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags) {
     (void)glass;
     if (settings) {
@@ -1409,6 +1422,7 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
     g_signal_connect(combo, "changed", G_CALLBACK(appearance_changed), NULL);
     GtkWidget *toggle = history_control(box, history);
     g_signal_connect(toggle, "notify::active", G_CALLBACK(history_changed), NULL);
+    g_signal_connect(extensions_control(box, flags), "notify::active", G_CALLBACK(extensions_changed), NULL);
     preference(box, "Global shortcut", NULL, gtk_label_new(shortcut_text(flags)));
     pack(box, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE);
     GtkWidget *commands = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
@@ -1609,7 +1623,7 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
     gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(note_view), gtk_text_buffer_get_insert(buffer));
 }
 
-static GtkWidget *welcome_appearance, *welcome_history;
+static GtkWidget *welcome_appearance, *welcome_history, *welcome_extensions;
 
 static void welcome_closed(GtkWidget *widget, gpointer data) {
     (void)widget;
@@ -1622,6 +1636,7 @@ static void finish_welcome(GtkWidget *button, gpointer store) {
     (void)button;
     uint32_t light = gtk_combo_box_get_active(GTK_COMBO_BOX(welcome_appearance));
     uint32_t history = gtk_switch_get_active(GTK_SWITCH(welcome_history));
+    enqueue(39 | (gtk_switch_get_active(GTK_SWITCH(welcome_extensions)) << 8));
     enqueue(24 | (light << 8) | (history << 9) | (GPOINTER_TO_UINT(store) << 10));
     GtkWidget *parent = welcome;
     welcome = NULL;
@@ -1650,6 +1665,7 @@ void bc_welcome(uint32_t flags, uint32_t light, uint32_t history, const uint8_t 
     pack(box, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE);
     welcome_appearance = appearance_control(box, light);
     welcome_history = history_control(box, history);
+    welcome_extensions = extensions_control(box, flags);
     GtkWidget *commands = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     GtkWidget *skip = command_button("Skip", G_CALLBACK(dismiss), welcome, FALSE);
     gtk_widget_set_halign(skip, GTK_ALIGN_START);
@@ -1813,6 +1829,12 @@ static uint32_t file_paths(const uint8_t *data, size_t len, uint8_t *out, size_t
     }
     return used ? ((uint32_t)used << 8) | 4 : 2;
 }
+
+uint32_t bc_copied(void) {
+    return !clipboard_watch || clipboard_dirty || !gdk_display_supports_selection_notification(gdk_display_get_default());
+}
+
+void bc_tidy(void) {}
 
 uint32_t bc_rich(uint8_t *out, size_t cap) {
     GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);

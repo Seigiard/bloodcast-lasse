@@ -1,34 +1,8 @@
-const { spawn } = require("node:child_process");
-const path = require("node:path");
-const fs = require("node:fs");
-
-const helper = path.resolve(__dirname, "../../MacOS/Assistant");
-
-function apple(input, mode, signal) {
-  return new Promise((resolve) => {
-    const child = spawn(helper, [mode], { signal, timeout: 60000, stdio: ["pipe", "pipe", "ignore"] });
-    const output = [];
-    child.stdout.on("data", (chunk) => output.push(chunk));
-    child.stdin.on("error", () => {});
-    child.on("error", () => resolve({ error: "The local assistant is unavailable." }));
-    child.once("close", (code) => {
-      const text = Buffer.concat(output).toString().trim();
-      if (code === 0 && text) return resolve({ text });
-      if (mode === "ocr") return resolve({ error: "No readable text was found." });
-      resolve({ error: code === 2 ? "Enable Apple Intelligence or use Ollama." : "Couldn’t answer on device. Try a shorter question." });
-    });
-    child.stdin.end(input);
-  });
-}
-
 async function ask({ provider, prompt }, signal, env = process.env, send = fetch) {
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 16000) return { error: "Enter a question of up to 16,000 characters." };
   const headers = { "Content-Type": "application/json" };
   let url, body;
-  if (provider === "apple") {
-    if (process.platform === "darwin" && fs.existsSync(helper)) return apple(prompt, "ask", signal);
-    return { error: "Use the macOS app bundle for Apple Intelligence." };
-  } else if (provider === "ollama") {
+  if (provider === "ollama") {
     url = "http://127.0.0.1:11434/api/generate";
     const model = env.BLOODCAST_OLLAMA_MODEL || "llama3.2";
     if (/cloud/i.test(model)) return { error: "Choose a local Ollama model." };
@@ -57,9 +31,4 @@ async function ask({ provider, prompt }, signal, env = process.env, send = fetch
   }
 }
 
-async function recognize(request, signal) {
-  if (process.platform === "darwin" && fs.existsSync(helper)) return apple(Buffer.from(request.png, "base64"), "ocr", signal);
-  return require("./ocr.cjs").ocr(request);
-}
-
-module.exports = { ask, recognize };
+module.exports = { ask };

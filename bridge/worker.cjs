@@ -1,11 +1,11 @@
 const path = require("node:path");
 const { createRequire } = require("node:module");
-const { buildSync } = require("esbuild");
+const fs = require("node:fs");
 const setup = require("./state.cjs");
 const native = require("./native.cjs");
 
-function load(entry, api) {
-  const { outputFiles } = buildSync({
+function bundle(entry) {
+  const { outputFiles } = require("esbuild").buildSync({
     entryPoints: [entry],
     bundle: true,
     platform: "node",
@@ -16,6 +16,23 @@ function load(entry, api) {
     write: false,
     logLevel: "silent",
   });
+  return outputFiles[0].text;
+}
+
+const wrap = (text) => new Function("require", "module", "exports", "__filename", "__dirname", text);
+
+function compile(entry, built) {
+  if (built) {
+    try {
+      return wrap(fs.readFileSync(entry, "utf8"));
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+  }
+  return wrap(bundle(entry));
+}
+
+function load(entry, api, built) {
   const local = createRequire(entry);
   function resolve(id) {
     if (id === "@raycast/api") return api;
@@ -23,7 +40,7 @@ function load(entry, api) {
     return local(id);
   }
   resolve.resolve = local.resolve;
-  const source = new Function("require", "module", "exports", "__filename", "__dirname", outputFiles[0].text);
+  const source = compile(entry, built);
   const mod = { exports: {} };
   source(resolve, mod, mod.exports, entry, path.dirname(entry));
   return mod.exports.default ?? mod.exports;
@@ -112,7 +129,7 @@ async function start(context) {
   };
   let Command;
   try {
-    Command = load(entry, api);
+    Command = load(entry, api, context.release);
   } catch {
     return fail("Could not load command. Check its source, dependencies and supported APIs.");
   }

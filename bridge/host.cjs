@@ -1,4 +1,5 @@
 const { fork } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
 const { catalog } = require("./catalog.cjs");
@@ -11,7 +12,7 @@ const [root, state] = process.argv.slice(2).map((arg) => path.resolve(arg));
 const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 let active;
 let assistant;
-const { ask, recognize } = require("./assistant.cjs");
+const { ask } = require("./assistant.cjs");
 const releases = require("./releases.cjs");
 const market = require("./marketplace.cjs").marketplace(root, state, reply, releases);
 
@@ -30,9 +31,12 @@ function run(request) {
   const command = catalog(root).get(request.id);
   if (!command) return reply({ error: "Command not found.", done: true });
   const env = { ...process.env, NODE_ENV: "production" };
+  const esbuild = path.join(path.dirname(process.execPath), "esbuild");
+  if (fs.existsSync(esbuild)) env.ESBUILD_BINARY_PATH = esbuild;
   delete env.BLOODCAST_OPENAI_KEY;
   delete env.BLOODCAST_ANTHROPIC_KEY;
   const child = fork(path.join(__dirname, "worker.cjs"), [], {
+    execArgv: ["--max-semi-space-size=2"],
     cwd: command.dir,
     stdio: ["ignore", "ignore", "ignore", "ipc"],
     env,
@@ -59,11 +63,6 @@ input.on("line", (line) => {
   try {
     const request = JSON.parse(line);
     switch (request.op) {
-      case "rates":
-        require("./rates.cjs").updateRates(path.dirname(root))
-          .then(date => reply({ topic: "rates", message: `ECB reference rates · ${date}` }))
-          .catch(() => reply({ topic: "rates", error: "Update failed. Previous rates retained." }));
-        return;
       case "vault-load":
       case "vault-clear":
       case "vault-save":
@@ -82,7 +81,7 @@ input.on("line", (line) => {
         assistant?.abort();
         return;
       case "ocr":
-        recognize(request, AbortSignal.timeout(30000))
+        require("./ocr.cjs").ocr(request)
           .then((result) => reply({ ...result, topic: "ocr" }))
           .catch(() => reply({ topic: "ocr", error: "Text recognition failed." }));
         return;

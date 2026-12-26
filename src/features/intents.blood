@@ -164,21 +164,8 @@ priv fn unread(s: State) -> bool {
     words >= 3 && words <= 40 && s.query.len() <= 300 && s.reading.query != s.query
 }
 
-priv fn start_reader(s: State) -> Option<std.sys.PipeChild> needs { std.sys.Process, std.sys.Fs } {
-    let exe = std.sys.Process.self_path() catch { std.sys.IoError { .. } => return .None }
-    let helper = std.path.join(std.path.parent(exe) ?? "", "Assistant")
-    if !(std.sys.Fs.exists(helper) ?? false) { return .None }
-    let cmd = std.sys.argv_command([helper, "read"])
-    cmd.stdout = .Capture
-    cmd.stderr = .Null
-    cmd.timeout_ns = 8000000000
-    let child = std.sys.spawn_stdin(cmd) catch { std.sys.IoError { .. } => return .None }
-    child.write_all(s.query.trim()) catch { std.sys.IoError { .. } => {
-        std.sys.PipeChild.abort(move child)
-        return .None
-    } }
-    child.close_stdin()
-    .Some(move child)
+priv fn read_job(s: State) -> Job needs { std.sys.Process, std.sys.Fs } {
+    Job { kind: "read", argv: [assistant_path(), "read"], input: std.bytes.of_str(s.query.trim()), note: s.query.clone(), seconds: 8 }
 }
 
 priv fn finish_reader(mut s: State, query: str, text: str) {
@@ -189,7 +176,7 @@ priv fn finish_reader(mut s: State, query: str, text: str) {
     s.changed = true
 }
 
-priv fn ask_now(mut s: State) needs { Native } {
+priv fn ask_now(mut s: State) needs { Native, std.sys.Process, std.sys.Fs } {
     let query = s.query.trim()
     navigate(mut s, .Ask)
     if query.is_empty() { return }

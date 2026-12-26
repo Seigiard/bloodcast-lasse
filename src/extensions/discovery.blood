@@ -25,6 +25,10 @@ priv struct ManifestArg {
 }
 
 priv fn discover(mut s: State) needs { std.sys.Fs } {
+    if !s.settings.extensions {
+        s.catalog.retain { row => row.kind != .Extension && row.id != "store" && row.id != "extensions" }
+        return
+    }
     let path = std.path.join(s.data, "extensions")
     let dirs = std.sys.Fs.list(path) ?? []
     for dir in dirs {

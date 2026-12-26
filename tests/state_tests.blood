@@ -36,7 +36,7 @@ test "extension responses replace rows without changing the command index" {
 test "a missing extensions host is not fatal to built-in search" {
     provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Process.Test } {
         let s = State { home: "/me", assets: "/missing", data: ".", catalog: builtins() }
-        let host = start_bridge(mut s)
+        let host = start_bridge(mut s, "node")
         match move host {
             .None => {}
             .Some(child) => { std.sys.PipeChild.abort(move child); assert false }
@@ -75,4 +75,35 @@ test "native settings persist without saving clipboard contents" {
     assert restored.history && restored.light && !restored.glass
     update_preference(mut s, 17, false)
     assert s.clips.is_empty() && s.save
+}
+
+test "jobs replace older ones of the same kind and drop answers nobody waits for" {
+    let s = State { home: "/me", assets: ".", data: ".", page: .Ask, asking: true, ask_id: 2 }
+    request_job(mut s, move Job { kind: "ask", seq: 1 })
+    request_job(mut s, move Job { kind: "runtime" })
+    request_job(mut s, move Job { kind: "ask", seq: 2 })
+    assert s.jobs.len() == 2
+    assert next_job(mut s, 2) is .Some(job) && job.seq == 2
+    assert next_job(mut s, 2) is .None && s.jobs.len() == 1
+    provide { std.sys.MemFs } {
+        finish_job(mut s, Job { kind: "ask", seq: 1 }, 0, "Old")
+        assert s.asking && s.answer.is_empty()
+        finish_job(mut s, Job { kind: "ask", seq: 2 }, 0, "Hello\n")
+        assert !s.asking && s.answer == "Hello"
+        assert stale(s, Job { kind: "ask", seq: 2 })
+    }
+}
+
+test "extensions wait for their download and report when it fails" {
+    let s = State { home: "/me", assets: ".", data: "/data", bridge: true }
+    open_store(mut s)
+    fetch_runtime(mut s)
+    assert s.fetching && !s.outbox.is_empty() && s.jobs[0].kind == "runtime"
+    provide { std.sys.MemFs } {
+        finish_job(mut s, Job { kind: "runtime" }, 0, "")
+        assert !s.fetching && !s.outbox.is_empty()
+        fetch_runtime(mut s)
+        finish_job(mut s, Job { kind: "runtime" }, 1, "")
+        assert !s.fetching && s.outbox.is_empty() && s.notice.contains("connection")
+    }
 }

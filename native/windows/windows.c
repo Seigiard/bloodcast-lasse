@@ -1140,13 +1140,14 @@ static INT_PTR CALLBACK dialogProc(HWND dialog, UINT msg, WPARAM w, LPARAM l) {
     } else if (ui.cancel == 25 && (id == IDOK || id == 24)) {
         BOOL light = SendDlgItemMessageW(dialog, 16, CB_GETCURSEL, 0, 0) == 1;
         BOOL history = IsDlgButtonChecked(dialog, 17) == BST_CHECKED;
+        emit(39 | ((IsDlgButtonChecked(dialog, 39) == BST_CHECKED) << 8));
         emit(24 | (light << 8) | (history << 9) | ((id == 24) << 10));
         DestroyWindow(dialog);
     } else if (ui.cancel != 21 || !l) return FALSE;
     else if (id == 16 && HIWORD(w) == CBN_SELCHANGE) {
         emit(16 | ((SendMessageW((HWND)l, CB_GETCURSEL, 0, 0) == 1) << 8));
     } else if (HIWORD(w) == BN_CLICKED) {
-        if (id == 17 || id == 18) emit(id | ((IsDlgButtonChecked(dialog, id) == BST_CHECKED) << 8));
+        if (id == 17 || id == 18 || id == 39) emit(id | ((IsDlgButtonChecked(dialog, id) == BST_CHECKED) << 8));
         if (id == 19 || id == 20) emit(id);
     }
     return TRUE;
@@ -1195,7 +1196,7 @@ static void present(HWND focus) {
     SetFocus(focus);
 }
 
-static void preferences(int y, uint32_t light, uint32_t history, BOOL hasGlass) {
+static void preferences(int y, uint32_t light, uint32_t history, uint32_t flags, BOOL hasGlass) {
     setting(0, L"Launcher appearance", SS_CENTERIMAGE, 22, y, 185, 24);
     HWND combo = setting(16, L"", CBS_DROPDOWNLIST, 214, y + 1, 164, 88);
     SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)L"Dark");
@@ -1208,13 +1209,16 @@ static void preferences(int y, uint32_t light, uint32_t history, BOOL hasGlass) 
     setting(17, L"Clipboard history", BS_AUTOCHECKBOX, 22, y + 36, 356, 22);
     setting(0, L"Text, images and files. In memory by default.", 0, 42, y + 59, 336, 20);
     CheckDlgButton(ui.dialog, 17, history ? BST_CHECKED : BST_UNCHECKED);
+    setting(39, L"Raycast extensions", BS_AUTOCHECKBOX, 22, y + 84, 356, 22);
+    setting(0, L"Adds the Raycast Store. Needs Node 22 or newer.", 0, 42, y + 107, 336, 20);
+    CheckDlgButton(ui.dialog, 39, (flags & 256) ? BST_CHECKED : BST_UNCHECKED);
 }
 
 void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags) {
-    int offset = (flags & 4) ? 32 : 0;
+    int glassRow = (flags & 4) ? 32 : 0, offset = glassRow + 48;
     if (!newDialog(L"Bloodcast Settings", 400, 200 + offset, 21)) return;
-    preferences(18, light, history, offset != 0);
-    if (offset) CheckDlgButton(ui.dialog, 18, glass ? BST_CHECKED : BST_UNCHECKED);
+    preferences(18, light, history, flags, glassRow != 0);
+    if (glassRow) CheckDlgButton(ui.dialog, 18, glass ? BST_CHECKED : BST_UNCHECKED);
     setting(0, L"Keyboard shortcut", 0, 22, 113 + offset, 185, 22);
     setting(0, flags & 8 ? L"Ctrl + Alt + Space" : flags & 2 ? L"Alt + Space" : L"Not registered",
             SS_RIGHT, 214, 113 + offset, 164, 22);
@@ -1262,7 +1266,7 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
 }
 
 void bc_welcome(uint32_t flags, uint32_t light, uint32_t history, const uint8_t *logo, size_t logo_len) {
-    if (!newDialog(L"Welcome to Bloodcast", 400, 286, 25)) return;
+    if (!newDialog(L"Welcome to Bloodcast", 400, 334, 25)) return;
     wchar_t *path = wide(logo, logo_len);
     HBITMAP image = path ? loadImage(path, px(48)) : NULL;
     free(path);
@@ -1278,9 +1282,9 @@ void bc_welcome(uint32_t flags, uint32_t light, uint32_t history, const uint8_t 
                flags & 2 ? L"Press Alt + Space to open Bloodcast." : L"Launch Bloodcast manually to search.",
                0, 84, 48, 294, 22);
     setting(0, L"Press Enter to open a result or Ctrl + K for actions.", 0, 22, 88, 356, 22);
-    preferences(127, light, history, FALSE);
-    setting(24, L"Open Store", BS_PUSHBUTTON, 22, 234, 175, 30);
-    HWND start = setting(IDOK, L"Start Searching", BS_DEFPUSHBUTTON, 205, 234, 173, 30);
+    preferences(127, light, history, flags, FALSE);
+    setting(24, L"Open Store", BS_PUSHBUTTON, 22, 282, 175, 30);
+    HWND start = setting(IDOK, L"Start Searching", BS_DEFPUSHBUTTON, 205, 282, 173, 30);
     present(start);
 }
 
@@ -1695,6 +1699,13 @@ static uint32_t encodeBitmap(HBITMAP image, uint8_t *out, size_t cap) {
     if (bitmap) IWICBitmap_Release(bitmap);
     return end.QuadPart && end.QuadPart <= cap ? (end.LowPart << 8) | 3 : 2;
 }
+
+uint32_t bc_copied(void) {
+    DWORD sequence = GetClipboardSequenceNumber();
+    return !sequence || sequence != ui.sequence;
+}
+
+void bc_tidy(void) {}
 
 uint32_t bc_rich(uint8_t *out, size_t cap) {
     DWORD sequence = GetClipboardSequenceNumber();

@@ -79,12 +79,28 @@ priv fn preview_media(s: State, id: str) needs { Native } {
     }
 }
 
-priv fn media_action(mut s: State, id: str, label: str) needs { Native } {
+priv fn finish_ocr(mut s: State, text: str, error: str) {
+    s.ocr_busy = false
+    s.changed = true
+    if s.page != .Clipboard || !s.settings.history { return }
+    if text.is_empty() { s.notice = error.clone(); return }
+    s.rows = [Row { id: text.clone(), title: "Recognized Text", preview: text.clone(), kind: .Copy, icon: "scan" }]
+    s.selected = 0
+    s.notice = "Recognized Text"
+}
+
+priv fn media_action(mut s: State, id: str, label: str) needs { Native, std.sys.Process, std.sys.Fs } {
     for item in s.media {
         if item.id != id { continue }
         if label == "Recognize Text" {
             s.ocr_busy = true
             s.notice = "Recognizing text…"
+            let helper = assistant_path()
+            if !helper.is_empty() {
+                let bytes = std.enc.base64_decode_vec(item.data, .Standard) ?? []
+                request_job(mut s, move Job { kind: "ocr", argv: [helper, "ocr"], input: move bytes })
+                return
+            }
             s.outbox.push("{\"op\":\"ocr\",\"png\":${std.json.encode(item.data)}}")
             return
         }

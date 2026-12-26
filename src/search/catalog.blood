@@ -40,6 +40,7 @@ priv struct Settings {
     light: bool = false
     history: bool = false
     onboarded: bool = false
+    extensions: bool = true
     pinned_notes: Vec<str> = []
     bindings: Vec<Binding> = []
     encrypted: bool = false

@@ -75,30 +75,9 @@ priv fn receive(mut s: State, line: str) {
         return
     }
     if response.topic.starts_with("vault-") { vault_response(mut s, response); return }
-    if response.topic == "ocr" {
-        s.ocr_busy = false
-        if s.page == .Clipboard && s.settings.history {
-            if !response.text.is_empty() {
-                s.rows = [Row { id: response.text.clone(), title: "Recognized Text", preview: response.text.clone(), kind: .Copy, icon: "scan" }]
-                s.selected = 0
-                s.notice = "Recognized Text"
-            } else { s.notice = response.error.clone() }
-        }
-        return
-    }
-    if response.topic == "rates" {
-        s.rates_busy = false
-        s.reload_rates = response.error.is_empty()
-        s.notice = if s.reload_rates { response.message.clone() } else { response.error.clone() }
-        return
-    }
+    if response.topic == "ocr" { finish_ocr(mut s, response.text, response.error); return }
     if response.topic == "answer" {
-        if s.page == .Ask && s.asking && response.seq == s.ask_id {
-            s.asking = false
-            s.answer = response.text.clone()
-            s.notice = response.error.clone()
-            refresh(mut s)
-        }
+        if s.page == .Ask && s.asking && response.seq == s.ask_id { finish_ask(mut s, response.text, response.error) }
         return
     }
     if s.listing && !response.done {

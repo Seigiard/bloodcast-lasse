@@ -87,8 +87,9 @@ priv struct State {
     places: Map<str, str> = Map.new()
     reading: Reading = Reading {}
     read_due: u64 = 0
+    jobs: Vec<Job> = []
+    fetching: bool = false
     reader_off: bool = false
-    reload_rates: bool = false
     media: Vec<Media> = []
     media_serial: u64 = 0
     ocr_busy: bool = false

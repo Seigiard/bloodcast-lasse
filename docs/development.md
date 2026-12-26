@@ -63,6 +63,8 @@ Publish a GitHub release tagged like `v0.1.0`. The [release workflow](../.github
 
 Run the workflow by hand to test signing without publishing anything.
 
+The released app leaves out Node and esbuild. [bridge/runtime.sh](../bridge/runtime.sh) downloads them the first time something needs them and checks both against fixed hashes. To update either one, change its version and hash there.
+
 It needs the `APPLE_TEAM_ID` variable and these secrets:
 
 | Secret | What it is |
@@ -88,4 +90,4 @@ Start at [src/main.blood](../src/main.blood).
 | [bridge](../bridge) | The Node side, with its own tests |
 | [scripts/macos](../scripts/macos) | Signing, notarizing and packaging |
 
-Blood keeps all the state. The native code draws it and sends input back. Node only starts when something needs it, like an extension, the Store, AI or encrypted history, and stops after 20 idle seconds.
+Blood keeps all the state. The native code draws it and sends input back. Node only starts when something needs it, like an extension, the Store, Ollama, cloud AI or encrypted history, and stops after 20 idle seconds.

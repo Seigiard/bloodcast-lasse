@@ -66,7 +66,7 @@ priv fn render(s: State) needs { Native } {
     }
     let action = if s.selected < s.rows.len() { action_title(s.rows[s.selected]) } else { "" }
     let loading = loading_results(s)
-    let status = if s.page == .Store && s.market_busy { "Searching Raycast…" } else if !s.notice.is_empty() { s.notice.clone() } else if loading { "Loading…" } else if s.page == .Emoji && s.selected < s.rows.len() { "${page_name(s)} – ${s.rows[s.selected].title}" } else { page_name(s) }
+    let status = if s.fetching { "Downloading support files…" } else if s.page == .Store && s.market_busy { "Searching Raycast…" } else if !s.notice.is_empty() { s.notice.clone() } else if loading { "Loading…" } else if s.page == .Emoji && s.selected < s.rows.len() { "${page_name(s)} – ${s.rows[s.selected].title}" } else { page_name(s) }
     let detail = s.detail.clone()
     if !loading && detail.is_empty() && s.rows.is_empty() {
         detail = if !s.notice.is_empty() { s.notice.clone() } else if s.page == .Calculator { "Try 128 × 1.25" } else if s.page == .Clipboard && s.query.is_empty() { "No copied text yet" } else { "No results" }

@@ -46,8 +46,6 @@ static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMa
 @property Preferences *preferences;
 @property Preferences *editor, *welcome;
 @property NSTextView *note;
-@property NSSwitch *history;
-@property NSPopUpButton *appearancePicker;
 @property BOOL accepted;
 @property uint32_t layout;
 @property NSView *preview;
@@ -109,6 +107,8 @@ NSMutableAttributedString *caption(NSString *name, BOOL muted);
 NSImage *icon(NSString *path, uint32_t rgb);
 NSImage *avatar(NSString *path);
 NSView *answerCard(NSArray<NSString *> *card, CGFloat width);
+BOOL heardShortcut(void);
+void leaveGuide(void);
 void showSkeleton(BOOL loading);
 void showUpdateBadge(void);
 BOOL startUpdater(void);
