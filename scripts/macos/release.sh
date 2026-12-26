@@ -35,6 +35,9 @@ rm -r "$app/Contents/Frameworks/Sparkle.framework/XPCServices" "$app/Contents/Fr
 cp "$work/node/node-v$node-darwin-arm64/LICENSE" "$app/Contents/Resources/licenses/Node.txt"
 cp "$work/sparkle/LICENSE" "$app/Contents/Resources/licenses/Sparkle.txt"
 ./scripts/macos/sign.sh "$app"
+mkdir "$work/extensions" "$work/storage"
+echo '{"op":"list"}' | "$app/Contents/MacOS/node" "$app/Contents/Resources/bridge/host.cjs" "$work/extensions" "$work/storage" > "$work/reply"
+grep -q '"items"' "$work/reply" || { echo "The signed extension host didn't answer." >&2; exit 1; }
 
 rm -rf "$out"
 mkdir -p "$out" "$work/dmg"

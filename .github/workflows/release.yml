@@ -24,17 +24,22 @@ env:
   GH_REPO: ${{ github.repository }}
 
 jobs:
-  macos:
-    name: macOS (Apple silicon)
-    runs-on: xcode-27
-    timeout-minutes: 60
+  # Its own job, because Mac runners can take a while to become available.
+  hold:
+    name: Hold as a pre-release
+    runs-on: ubuntu-latest
     steps:
-      - name: Hold as a pre-release while building
-        if: github.event_name == 'release' && !github.event.release.prerelease
+      - if: github.event_name == 'release' && !github.event.release.prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --prerelease
 
+  macos:
+    name: macOS (Apple silicon)
+    needs: hold
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

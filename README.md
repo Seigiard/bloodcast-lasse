@@ -1,10 +1,12 @@
+<img src="icons/bloodcast.png" width="96" alt="">
+
 # Bloodcast
 
 I wanted something like Raycast that isn't tied to one OS, so I'm building it in [Blood](https://github.com/anomalyco/blood).
 
 It opens apps, finds files, does math, keeps notes and clipboard history, and runs real Raycast extensions. The launcher is native everywhere: AppKit with Liquid Glass on macOS, GTK on Linux and Win32 on Windows.
 
-![Searching the Raycast Store for GitHub extensions in Bloodcast on macOS](docs/store.png)
+![Browsing the Raycast Store in Bloodcast on macOS](docs/store.png)
 
 > It's early. I use an Apple silicon Mac, Linux works, and Windows has only been tested in Wine. Not every Raycast extension runs yet.
 

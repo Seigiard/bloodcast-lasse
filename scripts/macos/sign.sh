@@ -16,8 +16,7 @@ codesign "${args[@]}" "$sparkle/Versions/B/Autoupdate"
 codesign "${args[@]}" "$sparkle/Versions/B/Updater.app"
 codesign "${args[@]}" "$sparkle"
 codesign "${args[@]}" "$app/Contents/MacOS/Assistant"
-# Node's own entitlements allow JIT and native extension modules.
-codesign "${args[@]}" --preserve-metadata=entitlements "$app/Contents/MacOS/node"
+codesign "${args[@]}" --entitlements native/macos/Node.entitlements "$app/Contents/MacOS/node"
 codesign "${args[@]}" --entitlements native/macos/Bloodcast.entitlements "$app"
 
 while IFS= read -r -d '' file; do

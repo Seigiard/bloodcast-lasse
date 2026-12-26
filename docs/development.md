@@ -59,7 +59,7 @@ On Linux, set `BLOOD_CC` as above first.
 
 ## Releasing
 
-Publish a GitHub release tagged like `v0.1.0`. The [release workflow](../.github/workflows/release.yml) builds the Mac app, signs and notarizes it, and attaches the downloads and the update feed. The release stays a pre-release until that's done. If it fails, fix it and re-run the job.
+Publish a GitHub release tagged like `v0.1.0`. The [release workflow](../.github/workflows/release.yml) builds the Mac app, signs and notarizes it, and attaches the downloads and the update feed. The release stays a pre-release until that's done. If it fails, or GitHub has no Mac free, re-run the job.
 
 Run the workflow by hand to test signing without publishing anything.
 
