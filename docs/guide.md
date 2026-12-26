@@ -1,0 +1,94 @@
+# Using Bloodcast
+
+Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
+
+## The basics
+
+| Key | What it does |
+| --- | --- |
+| `⌥ Space` | Open or hide Bloodcast (`Alt Space` on Linux and Windows) |
+| `↑` `↓` `Return` | Pick a result and run it |
+| `Tab` or `⌘P` | Change the filter |
+| `⌘K` | Show actions for the selected result |
+| `⌘,` | Open settings |
+| `Esc` | Clear the search, go back, then hide |
+
+If the shortcut is taken, Bloodcast tries `Ctrl Alt Space`. Most Wayland desktops reserve both, so bind the executable in your desktop's shortcut settings instead. It then runs once each time you press it.
+
+Search for “Welcome to Bloodcast” to see the first-run window again, or “Quit Bloodcast” to stop it.
+
+## Aliases and hotkeys
+
+Select an app or command, press `⌘K` and choose **Set Alias** or **Set Hotkey**. Type something like `gh` or `Ctrl+Alt+G` and press Return. Submit an empty value to remove it. **Manage Hotkeys and Aliases** shows them all.
+
+Bloodcast counts launches locally to rank results. It doesn't save your searches.
+
+## Files
+
+**Search Files** starts in your home folder. Two characters or more also search subfolders. Return opens a file or enters a folder, and `⌘K` can reveal it or copy its path.
+
+It uses Spotlight from your home folder on macOS and scans file names everywhere else. It searches names, not contents, and skips hidden folders, symlinks and things like `node_modules`. You get at most 200 items from the current folder and 100 from subfolders, so a broad search can be incomplete. No index is saved.
+
+## Windows
+
+**Window Management** moves the app you were just using: halves, thirds, quarters, center, maximize, restore or another display. **Switch Windows** and **Switch Applications** jump to something already open.
+
+macOS needs Accessibility access to move apps or pick individual windows. Linux needs X11 and an EWMH window manager. Wayland doesn't allow either.
+
+## Snippets and Quicklinks
+
+Run **Create Snippet** or **Create Quicklink**. Fill in the name and keyword lines, then the template. The keyword can be blank:
+
+```text
+Name: Search GitHub
+Keyword: gh
+https://github.com/search?q={query}
+```
+
+Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks can't read the clipboard. Type the keyword in Bloodcast to use one, or give it a hotkey. It doesn't watch what you type in other apps.
+
+Templates are saved as plain text, so keep secrets out of them.
+
+## Math and conversions
+
+Type `128 * 1.25`, `32 F to C`, `1 GiB in MB` or `100 USD in DKK`. Return copies the result.
+
+Currencies use the daily [ECB reference rates](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml), and the result shows their date. Run **Refresh Exchange Rates** to update them.
+
+## Notes
+
+`⌘N` creates a note and `⌘S` saves it. The first line is the title. **Create Daily Note** makes one for today, **Search Notes** searches titles and text, and `⌘.` pins a note.
+
+Notes are Markdown files in `~/.bloodcast/notes`. They aren't synced or encrypted.
+
+## Clipboard history
+
+This is off until you turn it on, because it can pick up sensitive things. It keeps 50 recent items and 50 pins in memory: text up to 32 KiB, plus images and file references up to 4 MiB each.
+
+`⌘.` pins an item, `⌘Return` copies text, and `⌘K` → **Recognize Text** reads text from an image locally. Pasting straight into another app needs permission on macOS and `xdotool` on X11. Some apps block it.
+
+**Encrypted Clipboard History** is a separate command that keeps history across restarts. The key lives in your system keyring, and Linux needs a running Secret Service. Without a keyring nothing is saved. Turning clipboard history off clears it and asks to delete the saved copy. More in [clipboard storage](../bridge/CLIPBOARD.md).
+
+## Ask AI
+
+Type a question and choose who answers.
+
+- **Apple Intelligence** runs on your Mac, if it supports it and has it turned on.
+- **Ollama** runs locally on `127.0.0.1:11434`. It uses `llama3.2` unless you set `BLOODCAST_OLLAMA_MODEL`. You need to download the model yourself.
+- **OpenAI** and **Anthropic** need `BLOODCAST_OPENAI_KEY` or `BLOODCAST_ANTHROPIC_KEY`. Change the model with `BLOODCAST_OPENAI_MODEL` or `BLOODCAST_ANTHROPIC_MODEL`.
+
+Bloodcast asks before it sends anything to the cloud, and local questions never fall back to it.
+
+## Extensions
+
+Open **Store** to search Raycast's catalog. Return shows the details, and Return again installs after you confirm. `⌘K` has the source, the original listing and uninstall. Uninstalling keeps the extension's settings, and Bloodcast won't remove a copy you've changed.
+
+Your search text goes to Raycast. If their catalog is down, you can still use what you've installed and the 20 [bundled extensions](../bridge/STORE.md).
+
+To run one from source, open **Manage Extensions → Open Extensions Folder**, copy its folder in and run **Reload Extensions**. Install its dependencies yourself first. [examples/symbols](../examples/symbols) is a small one to try.
+
+Change an extension's settings with `⌘K` → **Configure Extension**. They're stored as plain text in `~/.bloodcast/storage`. The [bridge notes](../bridge/README.md) list what works and what doesn't.
+
+## Where things are saved
+
+Everything is in `~/.bloodcast`. Set `BLOODCAST_HOME` to use another folder.
