@@ -64,7 +64,9 @@ static NSAttributedString *footerTitle(NSString *title, NSColor *color, NSArray<
 static void layoutFooter(NSString *status, NSString *action) {
     CGFloat actionWidth = 0;
     app.actionPill.hidden = !action.length;
-    if (action.length) {
+    if (action.length && [app.primary.accessibilityLabel isEqual:action]) {
+        actionWidth = NSWidth(app.actionPill.frame);
+    } else if (action.length) {
         app.primary.attributedTitle = footerTitle(action, NSColor.labelColor, @[@"↵"]);
         app.actions.attributedTitle = footerTitle(@"Actions", ink(0.55), @[@"⌘", @"K"]);
         [app.primary setAccessibilityLabel:action];
@@ -177,15 +179,19 @@ void bc_begin(uint32_t light, uint32_t glass, uint32_t depth, const uint8_t *q, 
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         app.updating = YES;
-        app.window.appearance = [NSAppearance appearanceNamed:light ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
+        NSAppearanceName appearance = light ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua;
+        if (![app.window.appearance.name isEqual:appearance]) app.window.appearance = [NSAppearance appearanceNamed:appearance];
         [app material:glass];
         app.body.layer.backgroundColor = app.glass ? [NSColor colorWithWhite:light ? 1.0 : 0.065 alpha:0.30].CGColor : NSColor.clearColor.CGColor;
         NSString *query = str(q, qlen);
         if (![app.events.lastObject isKindOfClass:NSString.class] && ![app.field.stringValue isEqual:query]) app.field.stringValue = query;
-        app.field.placeholderAttributedString = [[NSAttributedString alloc] initWithString:str(p, plen) attributes:@{
-            NSForegroundColorAttributeName:ink(0.54),
-            NSFontAttributeName:app.field.font
-        }];
+        NSString *placeholder = str(p, plen);
+        if (![app.field.placeholderAttributedString.string isEqual:placeholder]) {
+            app.field.placeholderAttributedString = [[NSAttributedString alloc] initWithString:placeholder attributes:@{
+                NSForegroundColorAttributeName:ink(0.54),
+                NSFontAttributeName:app.field.font
+            }];
+        }
         app.direction = app.shown ? (depth > app.depth) - (depth < app.depth) : 0;
         app.depth = depth;
         app.back.hidden = !depth;
@@ -421,6 +427,28 @@ void showSkeleton(BOOL loading) {
     }
 }
 
+static void selectResult(uint32_t selected, NSInteger before, NSPoint origin) {
+    if (!app.emojiScroll.hidden) [app.emoji select:selected];
+    if (selected < app.positions.count) {
+        NSInteger r = app.positions[selected].integerValue;
+        [app.table selectRowIndexes:[NSIndexSet indexSetWithIndex:r] byExtendingSelection:NO];
+        if (app.layout == 1 && before == r && ![app.events.lastObject isKindOfClass:NSString.class]) {
+            [app.scroll.contentView scrollToPoint:origin];
+        } else [app.table scrollRowToVisible:selected ? r : 0];
+    }
+}
+
+void bc_select(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, size_t al) {
+    @autoreleasepool {
+        app.updating = YES;
+        NSString *status = str(s, sl), *action = str(a, al);
+        if (![app.status.stringValue isEqual:status] || ![app.primary.accessibilityLabel isEqual:action] || app.actionPill.hidden != !al)
+            layoutFooter(status, action);
+        selectResult(selected, app.table.selectedRow, app.scroll.contentView.bounds.origin);
+        app.updating = NO;
+    }
+}
+
 void bc_end(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, size_t al, const uint8_t *d, size_t dl, uint32_t loading) {
     @autoreleasepool {
         layoutFooter(str(s, sl), str(a, al));
@@ -438,14 +466,7 @@ void bc_end(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, si
         app.nextRows = nil;
         [app.table reloadData];
         if (!app.tiles.hidden) layoutTiles(selected);
-        if (!app.emojiScroll.hidden) [app.emoji select:selected];
-        if (selected < app.positions.count) {
-            NSInteger r = app.positions[selected].integerValue;
-            [app.table selectRowIndexes:[NSIndexSet indexSetWithIndex:r] byExtendingSelection:NO];
-            if (app.layout == 1 && before == r && ![app.events.lastObject isKindOfClass:NSString.class]) {
-                [app.scroll.contentView scrollToPoint:origin];
-            } else [app.table scrollRowToVisible:selected ? r : 0];
-        }
+        selectResult(selected, before, origin);
         app.updating = NO;
         [CATransaction commit];
         if (loading) {

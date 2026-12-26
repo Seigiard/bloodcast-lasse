@@ -76,10 +76,10 @@ priv fn advance(mut s: State, move slot: Option<std.sys.PipeChild>, mut running:
                 }
             }
             running = Job {}
+            buffer = std.bytes.Bytes.new()
         }
     }
     let .Some(job) = next else { return .None }
-    buffer = std.bytes.Bytes.new()
     match start_job(job) {
         .Some(child) => {
             running = Job { kind: job.kind.clone(), note: job.note.clone(), seq: job.seq }

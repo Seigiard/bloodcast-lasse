@@ -19,7 +19,6 @@ priv fn run() -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process, st
     let s = State { home, data, assets, settings, catalog: applications(home) }
     s.bridge = std.sys.Fs.exists(std.path.join(s.assets, "bridge/store")) ?? false
     discover(mut s)
-    refresh(mut s)
     let flags = Native.open()
     if flags == 0 {
         std.sys.Stdio.write_err_bytes("Bloodcast couldn’t open a native window.\n") catch { std.sys.IoError { .. } => return 2 }

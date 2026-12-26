@@ -58,14 +58,21 @@ priv fn same_words(a: Vec<str>, b: Vec<str>) -> bool {
 
 priv fn spoken_row(words: Vec<str>, rows: Vec<Row>) -> Option<Row> {
     for row in rows {
-        for phrase in spoken_command(row.id).split("|") { if same_words(words, command_words(phrase)) { return .Some(row.clone()) } }
+        // The phrase table is already lowercase. Reject unrelated commands
+        // before splitting and normalizing their individual alternatives.
+        let phrases = spoken_command(row.id)
+        if !phrases.contains(words[0]) { continue }
+        for phrase in phrases.split("|") {
+            if phrase.contains(words[0]) && same_words(words, command_words(phrase)) { return .Some(row.clone()) }
+        }
     }
     .None
 }
 
 priv fn commanded(query: str, catalog: Vec<Row>) -> Option<Row> {
+    if !query.contains(" ") { return .None }
     let words = command_words(query)
-    if words.is_empty() || words.len() > 7 || !query.trim().contains(" ") { return .None }
+    if words.is_empty() || words.len() > 7 { return .None }
     let found = spoken_row(words, catalog)
     if found is .Some(_) { found } else { spoken_row(words, window_rows()) }
 }
@@ -142,20 +149,21 @@ priv fn home_rows(s: State) -> Vec<Row> {
     let rows = rank(s.catalog, s.query, s.settings, true)
     let query = s.query.trim()
     if query.is_empty() || s.filter != 0 { return rows }
-    rows.retain { row => row.kind != .Copy && !(row.kind == .Web && row.icon == "globe") }
+    let low = std.text.lower(query)
+    if low.starts_with("https://") || low.starts_with("http://") {
+        rows.push(Row { id: query.clone(), title: query.clone(), kind: .Web, icon: "link" })
+    }
     let first = answer(s.query, s.moment, s.rates)
     if first is .None { first = commanded(query, s.catalog) }
     if first is .None { first = looked_up(query) }
     if first is .None { first = opened(query, s) }
     if first is .None && rows.is_empty() { first = understood(s) }
-    let out: Vec<Row> = []
     if first is .Some(row) {
         rows.retain { other => other.id != row.id }
-        out.push(row)
+        rows.insert(0, move row) catch { std.NotFound {} => return rows }
     }
-    for row in rows { out.push(row.clone()) }
-    for row in fallback_rows(query) { if !out.any({ other => other.id == row.id }) { out.push(row.clone()) } }
-    out
+    for row in fallback_rows(query) { if !rows.any({ other => other.id == row.id }) { rows.push(row.clone()) } }
+    rows
 }
 
 priv fn unread(s: State) -> bool {

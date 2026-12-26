@@ -107,3 +107,36 @@ test "extensions wait for their download and report when it fails" {
         assert !s.fetching && s.outbox.is_empty() && s.notice.contains("connection")
     }
 }
+
+test "only navigation on unchanged rows skips the full render" {
+    let s = State { home: ".", assets: ".", data: ".", catalog: builtins() }
+    refresh(mut s)
+    assert selection_only(s, 2) && selection_only(s, 3) && selection_only(s, 14)
+    assert !selection_only(s, 1) && !selection_only(s, 4)
+    s.changed = true
+    assert !selection_only(s, 2)
+    s.changed = false
+    for page in [Page.Clipboard, Page.Notes, Page.Product] {
+        s.page = page
+        assert !selection_only(s, 2)
+    }
+    s.page = .Plugin
+    s.columns = 4
+    assert !selection_only(s, 35)
+    s.page = .Emoji
+    assert selection_only(s, 36)
+    s.detail = "Details"
+    assert !selection_only(s, 36)
+}
+
+test "debounced searches wait for their deadline without delaying active workers" {
+    assert wait_until(1000, 1000000, 0) == 1000
+    assert wait_until(1000, 1000000, 61000000) == 60
+    assert wait_until(1000, 1000000, 351000000) == 350
+    assert wait_until(16, 1000000, 61000000) == 16
+    assert wait_until(500, 1000000, 1000001) == 1
+    assert wait_until(500, 1000000, 999999) == 1
+    let s = State { home: ".", data: ".", assets: ".", read_due: 1000000 }
+    navigate(mut s, .Files)
+    assert s.read_due == 0
+}

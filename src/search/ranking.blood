@@ -5,8 +5,8 @@ priv fn score(text: str, q: str) -> u64 {
     let s = std.text.lower(text)
     if s == q { return 1000 }
     if s.starts_with(q) { return 800 }
-    if s.contains(" $q") { return 700 }
-    if s.contains(q) { return 600 }
+    if q.len() > s.len() { return 0 }
+    if s.contains(q) { return if s.contains(" $q") { 700 } else { 600 } }
     let pos: u64 = 0
     let bonus: u64 = 0
     let last: u64 = 0
@@ -39,10 +39,22 @@ priv fn remember(mut ids: Vec<str>, id: str, limit: u64) {
 
 priv fn rank(source: Vec<Row>, query: str, settings: Settings, home: bool) -> Vec<Row> {
     let q = std.text.lower(query.trim())
+    // Resolve usage, aliases and hotkeys once per query instead of scanning all
+    // bindings for every candidate. Keep the first entry, like binding().
+    let bindings: Map<str, u64> = Map.new()
+    if home {
+        for i in 0..settings.bindings.len() {
+            let at = settings.bindings.len() - 1 - i
+            bindings.insert(settings.bindings[at].id.clone(), at)
+        }
+    }
     let out: Vec<Row> = []
     for item in source {
         let weight = score(item.title, q)
-        let b = if home { binding(settings, item.id) } else { Binding { id: "" } }
+        let b = Binding { id: "" }
+        if !bindings.is_empty() {
+            if bindings.lookup(item.id) is .Some(at) { b = settings.bindings[at].clone() }
+        }
         if !q.is_empty() && b.alias == q { weight = 1300 }
         else if !q.is_empty() && (item.kind == .Snippet || item.kind == .Quicklink) && std.text.lower(item.keywords) == q { weight = 1100 }
         else if !q.is_empty() && b.alias.starts_with(q) && weight < 800 { weight = 800 }
@@ -67,7 +79,8 @@ priv fn rank(source: Vec<Row>, query: str, settings: Settings, home: bool) -> Ve
     out.sort_by { a, b => b.priority.cmp(a.priority) }
     if !home { return out }
     if q.is_empty() {
-        let suggestions = out.filter { r => r.group == "Suggestions" }.len()
+        let suggestions: u64 = 0
+        for r in out { if r.group == "Suggestions" { suggestions += 1 } }
         for r in mut out {
             if suggestions >= 4 { break }
             if r.group == "Applications" {
@@ -77,17 +90,21 @@ priv fn rank(source: Vec<Row>, query: str, settings: Settings, home: bool) -> Ve
             }
         }
         out.sort_by { a, b => b.priority.cmp(a.priority) }
-    } else {
-        let answer = calculate(query)
-        if !answer.is_empty() {
-            out.insert(0, Row { id: answer.clone(), title: answer.clone(), subtitle: query.clone(), icon: "calculator", kind: .Copy }) catch { std.NotFound {} => return out }
-        }
-        if q.starts_with("https://") || q.starts_with("http://") {
-            out.push(Row { id: query.trim(), title: query.trim(), kind: .Web, icon: "link" })
-        }
-        let url = "https://www.google.com/search?q="
-        std.url.encode_component(mut url, query.trim())
-        out.push(Row { id: move url, title: "Search Google for “${query.trim()}”", kind: .Web, icon: "globe" })
     }
     out
+}
+
+// Notes and clipboard entries already own their preview. Search it directly
+// and keep only the matching rows, without duplicating bodies as keywords.
+priv fn rank_previews(move rows: Vec<Row>, query: str) -> Vec<Row> {
+    let q = std.text.lower(query.trim())
+    if q.is_empty() { return rows }
+    for row in mut rows {
+        let weight = score(row.title, q)
+        if weight == 0 && std.text.lower(row.preview).contains(q) { weight = 150 }
+        row.priority = weight * 1000
+    }
+    rows.retain { row => row.priority != 0 }
+    rows.sort_by { a, b => b.priority.cmp(a.priority) }
+    rows
 }

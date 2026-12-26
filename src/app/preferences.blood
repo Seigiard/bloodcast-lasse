@@ -19,6 +19,7 @@ priv fn welcome(mut s: State) needs { Native } {
 priv fn show_panel(mut s: State) needs { Native } {
     s.window = .Panel
     s.visible = true
+    s.changed = false
     render(s)
     Native.show(1)
 }

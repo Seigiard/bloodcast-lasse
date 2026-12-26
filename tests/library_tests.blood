@@ -62,3 +62,26 @@ test "store search includes commands, installation state and managed removal" {
     refresh(mut s)
     assert s.rows.is_empty()
 }
+
+test "notes and clipboard search use preview text and release notes on exit" {
+    let s = State { home: ".", data: ".", assets: ".", settings: Settings { history: true } }
+    s.notes = [
+        Row { id: "1", title: "First", preview: "A Sønderborg story", kind: .Note, group: "Pinned" },
+        Row { id: "2", title: "Sønderborg", preview: "Second", kind: .Note, group: "Notes" }
+    ]
+    navigate(mut s, .Notes)
+    s.query = "sønderborg"
+    refresh(mut s)
+    assert s.rows.len() == 3 && s.rows[0].id == "2" && s.rows[1].id == "1"
+    s.filter = 1
+    refresh(mut s)
+    assert s.rows.len() == 2 && s.rows[0].id == "1"
+    navigate(mut s, .Home)
+    assert s.notes.is_empty()
+    let clip = "A very long clipboard entry that continues well past the end of the compact title shown in the list. Sønderborg"
+    clip_received(mut s, clip)
+    navigate(mut s, .Clipboard)
+    s.query = "sønderborg"
+    refresh(mut s)
+    assert s.rows.len() == 1 && s.rows[0].preview == clip && s.rows[0].keywords.is_empty()
+}

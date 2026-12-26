@@ -135,7 +135,7 @@ function marketplace(root, state, reply, releases, send = fetch) {
     revision = seq;
     const q = text(query, 150);
     try {
-      if (q) await delay(175, undefined, { signal });
+      if (q && page === 1) await delay(100, undefined, { signal });
       const url = new URL(`${endpoint}/store_listings${q ? "/search" : ""}`);
       if (q) url.searchParams.set("q", q);
       url.searchParams.set("page", String(page));

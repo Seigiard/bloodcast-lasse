@@ -22,7 +22,7 @@ priv fn read_notes(mut s: State) needs { std.sys.Fs } {
         s.notes.push(Row {
             id: entry.name.clone(), title: compact(title, 140), kind: .Note
             group: if pinned { "Pinned" } else { "Notes" }, icon: if pinned { "pin" } else { "note" }
-            keywords: content.clone(), info: text_info(content), preview: content, actions
+            info: text_info(content), preview: content, actions
             priority: if stat.modified.ns > 0 { stat.modified.ns.to_u64() } else { 0 }
         })
     }
@@ -37,7 +37,7 @@ priv fn note_rows(s: State) -> Vec<Row> {
             if (note.group == "Pinned") == pinned { rows.push(note.clone()) }
         }
     }
-    let hits = rank(rows, s.query, s.settings, false)
+    let hits = rank_previews(move rows, s.query)
     hits.push(Row { id: "create", title: "Create Note", icon: "pen", group: "Actions", preview: "Use the first line for the title. Search finds text anywhere in a note.", info: "Saved locally as Markdown" })
     hits
 }
@@ -79,7 +79,7 @@ priv fn save_note(mut s: State, content: str) needs { std.sys.Fs, std.sys.Clock 
 }
 
 priv fn notes_command(mut s: State, id: str) needs { std.sys.Fs, std.sys.Clock, Native } {
-    read_notes(mut s)
+    if id != "create" { read_notes(mut s) }
     if id == "notes" { navigate(mut s, .Notes); return }
     if id == "daily" {
         let now = std.sys.Clock.wall()

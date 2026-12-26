@@ -58,6 +58,22 @@ test("search is debounced, percent encoded, and preserves Raycast's relevance or
   assert.equal(events[0].seq, 2);
 });
 
+test("loading another page starts immediately and ignores a superseded response", async t => {
+  const pages = [];
+  let resolvePage;
+  const { market, events } = fixture(t, url => {
+    pages.push(url.searchParams.get("page"));
+    if (pages.length === 1) return new Promise(resolve => { resolvePage = resolve; });
+    return Response.json({ data: [] });
+  });
+  const pending = market.search({ query: "git", seq: 2, page: 2 });
+  assert.deepEqual(pages, ["2"]);
+  await market.search({ query: "", seq: 3 });
+  resolvePage(Response.json({ data: [entry] }));
+  await pending;
+  assert.deepEqual(events.map(event => event.seq), [3]);
+});
+
 test("only a current listing and the same publisher can be installed", async t => {
   const { market, events, changes } = fixture(t, async () => Response.json({ data: [entry] }));
   await market.search({ seq: 10, query: "" });

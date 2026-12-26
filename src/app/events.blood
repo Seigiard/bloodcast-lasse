@@ -63,7 +63,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         return
     }
     if kind == 9 {
-        if !s.visible { s.visible = true; render(s); Native.show(1) }
+        if !s.visible { show_panel(mut s) }
         else { s.hide = true }
         return
     }
@@ -132,7 +132,11 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
     if kind == 4 || kind == 12 || kind == 13 {
         launch(mut s, if kind == 13 { index } else { 0 })
     }
-    if s.reload_files { read_folder(mut s) }
     if s.page == .Store { load_artwork(mut s) }
+    if selection_only(s, kind) {
+        Native.select(s.selected.to_u32(), panel_status(s, false), action_title(s.rows[s.selected]))
+        return
+    }
+    if s.reload_files { read_folder(mut s) }
     s.changed = true
 }

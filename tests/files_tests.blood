@@ -67,3 +67,33 @@ test "switcher keeps native identities across ranking, filters and duplicate app
     navigate(mut s, .Home)
     assert s.targets.is_empty()
 }
+
+test "large folders keep the best 200 matches and respect file filters" {
+    let s = State { home: ".", data: ".", assets: ".", page: .Files, query: "report" }
+    for i in 0..250u64 {
+        s.files.push(Row { id: "file-$i", title: "Annual Report $i.pdf", kind: .File })
+    }
+    s.files.push(Row { id: "folder", title: "Report", kind: .Folder })
+    refresh(mut s)
+    assert s.rows.len() == 200 && s.rows[0].id == "folder"
+    assert s.rows[1].priority == 700 && s.rows[1].group == "This Folder"
+    s.filter = 1
+    refresh(mut s)
+    assert s.rows.len() == 200 && s.rows.all({ row => row.kind == .File })
+    s.filter = 2
+    refresh(mut s)
+    assert s.rows.len() == 1 && s.rows[0].id == "folder"
+}
+
+test "typing shows current files immediately and supersedes pending subfolder searches" {
+    provide { std.sys.Clock.Test } {
+        let s = State { home: ".", data: ".", assets: ".", page: .Files, query: "re" }
+        s.files.push(Row { id: "report", title: "Report", kind: .File })
+        schedule_search(mut s)
+        assert s.file_due > 0 && s.rows.len() == 1 && !loading_results(s)
+        let revision = s.file_revision
+        s.query = "r"
+        schedule_search(mut s)
+        assert s.file_revision > revision && s.file_due == 0 && s.rows.len() == 1
+    }
+}

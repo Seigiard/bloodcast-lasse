@@ -41,7 +41,16 @@ uint32_t bc_clipboard(uint8_t *text, size_t cap) {
 static NSInteger seen = -1;
 
 uint32_t bc_copied(void) {
-    @autoreleasepool { return NSPasteboard.generalPasteboard.changeCount != seen; }
+    @autoreleasepool {
+        NSPasteboard *pb = NSPasteboard.generalPasteboard;
+        NSInteger change = pb.changeCount;
+        if (change == seen) return 0;
+        // Let bc_rich consume file and image changes. Plain text can reuse
+        // the input buffer and still passes the privacy checks in bc_clipboard.
+        if ([pb availableTypeFromArray:@[NSPasteboardTypeFileURL, NSPasteboardTypePNG, NSPasteboardTypeTIFF]]) return 1;
+        seen = change;
+        return 2;
+    }
 }
 
 uint32_t bc_rich(uint8_t *out, size_t cap) {

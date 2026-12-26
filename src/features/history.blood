@@ -65,7 +65,7 @@ priv fn media_row(item: Media, pinned: bool) -> Row {
         id: item.id.clone(), title, subtitle: if image { "Images" } else { "Files" }
         kind: .Clip, icon: if image { "image" } else { "file-text" }
         info: if image { "PNG  ·  $kb KB" } else { "${paths.len()} paths" }
-        keywords: preview.clone(), preview, actions, group: if pinned { "Pinned" } else { "Recent" }
+        preview, actions, group: if pinned { "Pinned" } else { "Recent" }
     }
 }
 

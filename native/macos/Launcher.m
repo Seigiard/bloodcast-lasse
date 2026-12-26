@@ -39,6 +39,39 @@ static void underlapFooter(NSScrollView *scroll) {
     scroll.contentInsets = NSEdgeInsetsMake(0, 0, footerInset, 0);
 }
 
+// AppKit recycles these cells as the query changes and results scroll.
+@interface ResultCell : NSView
+@property NSImageView *picture;
+@property NSTextField *name, *subtitle, *meta;
+@end
+
+@implementation ResultCell
+- (instancetype)initWithFrame:(NSRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.identifier = @"ResultCell";
+        _picture = [[NSImageView alloc] initWithFrame:NSMakeRect(17, 8, 24, 24)];
+        _picture.imageScaling = NSImageScaleProportionallyUpOrDown;
+        _name = label(@"", NSZeroRect, 13, NSFontWeightMedium, NSColor.labelColor);
+        _subtitle = label(@"", NSZeroRect, 12, NSFontWeightRegular, subdued());
+        _meta = label(@"", NSZeroRect, 12, NSFontWeightRegular, subdued());
+        _meta.alignment = NSTextAlignmentRight;
+        self.subviews = @[_picture, _name, _subtitle, _meta];
+    }
+    return self;
+}
+- (void)configure:(NSArray *)row width:(CGFloat)width {
+    _picture.image = icon(row[4], [row[5] unsignedIntValue]);
+    _name.stringValue = row[1];
+    _subtitle.stringValue = row[2];
+    _subtitle.hidden = ![row[2] length];
+    _meta.stringValue = row[3];
+    CGFloat titleWidth = _subtitle.hidden ? width - 218 : MIN(ceil([row[1] sizeWithAttributes:@{NSFontAttributeName:_name.font}].width) + 11, 324);
+    _name.frame = NSMakeRect(51, 11, titleWidth, 18);
+    _subtitle.frame = NSMakeRect(51 + titleWidth, 11, width - 212 - titleWidth, 17);
+    _meta.frame = NSMakeRect(width - 151, 11, 132, 17);
+}
+@end
+
 @implementation Controller
 - (void)button:(id)sender { emit((uint32_t)[sender tag]); }
 - (void)showMenuFrom:(NSButton *)button {
@@ -158,13 +191,19 @@ static void underlapFooter(NSScrollView *scroll) {
 - (NSView *)tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)i {
     id row = _rows[i];
     BOOL group = [row isKindOfClass:NSString.class];
+    if (!group && _cards[row[0]]) return answerCard(_cards[row[0]], column.width);
+    if (!group && _layout == 0) {
+        ResultCell *cell = [table makeViewWithIdentifier:@"ResultCell" owner:self];
+        if (!cell) cell = [[ResultCell alloc] initWithFrame:NSMakeRect(0, 0, column.width, 40)];
+        [cell configure:row width:column.width];
+        return cell;
+    }
     NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, column.width, group ? 27 : (_layout == 1 ? 54 : 40))];
     if (group) {
         [view addSubview:label(row, NSMakeRect(17, 4, column.width - 34, 16), 12, NSFontWeightRegular, subdued())];
         return view;
     }
     NSArray *r = row;
-    if (_cards[r[0]]) return answerCard(_cards[r[0]], column.width);
     NSImageView *pic = [NSImageView imageViewWithImage:icon(r[4], [r[5] unsignedIntValue])];
     pic.imageScaling = NSImageScaleProportionallyUpOrDown;
     pic.frame = NSMakeRect(17, _layout == 1 ? 15 : 8, 24, 24);
@@ -202,13 +241,6 @@ static void underlapFooter(NSScrollView *scroll) {
         view.toolTip = r[2];
         return view;
     }
-    CGFloat width = [r[2] length] ? MIN(ceil([r[1] sizeWithAttributes:@{NSFontAttributeName:name.font}].width) + 11, 324) : column.width - 218;
-    name.frame = NSMakeRect(51, 11, width, 18);
-    [view addSubview:name];
-    if ([r[2] length]) [view addSubview:label(r[2], NSMakeRect(51 + width, 11, column.width - 212 - width, 17), 12, NSFontWeightRegular, subdued())];
-    NSTextField *meta = label(r[3], NSMakeRect(column.width - 151, 11, 132, 17), 12, NSFontWeightRegular, subdued());
-    meta.alignment = NSTextAlignmentRight;
-    [view addSubview:meta];
     return view;
 }
 - (void)material:(BOOL)glass {
@@ -494,6 +526,11 @@ void bc_tidy(void) {
     @autoreleasepool {
         if (app.shown) return;
         app.rows = [NSMutableArray new];
+        [app.positions removeAllObjects];
+        [app.avatars removeAllObjects];
+        [app.cards removeAllObjects];
+        app.reading.string = @"";
+        app.text.string = @"";
         [app.table reloadData];
         app.tiles.documentView.subviews = @[];
         app.thumbnail.image = nil;

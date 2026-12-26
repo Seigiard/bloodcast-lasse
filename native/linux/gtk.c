@@ -1286,6 +1286,10 @@ void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t
     gtk_widget_set_visible(preview_box, split || dlen != 0);
 }
 
+void bc_select(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t *action, size_t alen) {
+    bc_end(selected, status, slen, action, alen, NULL, 0, 0);
+}
+
 void bc_action(uint32_t index, const uint8_t *label, size_t len, uint32_t filter) {
     if (!menu) {
         menu = gtk_menu_new();

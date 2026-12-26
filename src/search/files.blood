@@ -39,11 +39,8 @@ priv fn wanted(folder: bool, filter: u64) -> bool {
     filter == 0 || (folder && filter == 2) || (!folder && filter == 1)
 }
 
-priv fn consider(mut matches: Matches, path: str, name: str, folder: bool, request: SearchRequest) {
-    if !wanted(folder, request.filter) { return }
-    let points = score(name, request.query)
-    if points == 0 { return }
-    matches.hits.insert_top_k(FileHit { path: path.clone(), folder, score: points }, 100) { a, b =>
+priv fn consider(mut matches: Matches, move path: str, folder: bool, points: u64) {
+    matches.hits.insert_top_k(FileHit { path, folder, score: points }, 100) { a, b =>
         if a.score == b.score { a.path.len() < b.path.len() } else { a.score > b.score }
     }
 }
@@ -64,10 +61,12 @@ priv fn walk_files(request: SearchRequest) -> Matches needs { std.sys.Fs, std.sy
             let folder = entry.kind is .Dir
             if !folder && !(entry.kind is .File) { continue }
             if folder && hidden_folder(entry.name) { continue }
-            let path = std.path.join(dir, entry.name)
             seen += 1
-            consider(mut result, path, entry.name, folder, request)
-            if folder { queue.push(move path) }
+            let points = if wanted(folder, request.filter) { score(entry.name, request.query) } else { 0u64 }
+            if !folder && points == 0 { continue }
+            let path = std.path.join(dir, entry.name)
+            if folder { queue.push(path.clone()) }
+            if points > 0 { consider(mut result, move path, folder, points) }
         }
     }
     result
@@ -81,16 +80,20 @@ priv fn spotlight(request: SearchRequest) -> Matches needs { std.sys.Fs, std.sys
     let matches = Matches { partial: data.truncated || data.timed_out || !(data.status is .Code(0)) }
     let paths = std.text.from_utf8_lossy(data.stdout.view_of()).split("\u{0}")
     let examined: u64 = 0
+    let prefix = "${request.dir}/"
     for path in paths {
-        if path.is_empty() || !path.starts_with("${request.dir}/") { continue }
+        if !path.starts_with(prefix) { continue }
         let relative = path[request.dir.len() + 1..path.len()].clone()
         if relative.split("/").any({ part => hidden_folder(part) }) { continue }
         if examined >= 1000 { matches.partial = true; break }
         examined += 1
-        let info = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => continue }
-        if !(info.kind is .File) && !(info.kind is .Dir) { continue }
         let name = std.path.file_name(path) catch { std.NotFound {} => continue }
-        consider(mut matches, path, name, info.kind is .Dir, request)
+        let points = score(name, request.query)
+        if points == 0 { continue }
+        let info = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => continue }
+        let folder = info.kind is .Dir
+        if (!folder && !(info.kind is .File)) || !wanted(folder, request.filter) { continue }
+        consider(mut matches, move path.clone(), folder, points)
     }
     matches
 }
@@ -110,22 +113,30 @@ priv fn file_worker(home: str) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
 
 priv fn file_rows(s: State) -> Vec<Row> {
     let query = std.text.lower(s.query.trim())
-    let hits: Vec<Row> = []
-    for file in s.files {
-        if !wanted(file.kind == .Folder, s.filter) { continue }
-        if query.is_empty() {
-            hits.push(file.clone())
-            if hits.len() == 200 { break }
-            continue
+    if query.is_empty() {
+        let rows: Vec<Row> = []
+        for file in s.files {
+            if !wanted(file.kind == .Folder, s.filter) { continue }
+            rows.push(file.clone())
+            if rows.len() == 200 { break }
         }
-        let points = score(file.title, query)
-        if points == 0 { continue }
-        let item = file.clone()
-        item.priority = points
-        hits.insert_top_k(move item, 200) { a, b => a.priority > b.priority }
+        return rows
     }
-    if query.is_empty() { return hits }
-    for row in mut hits { row.group = "This Folder" }
+    // Rank compact (score, index) pairs before copying the displayed rows.
+    let best: Vec<(u64, u64)> = Vec.with_capacity(200)
+    for i in 0..s.files.len() {
+        if !wanted(s.files[i].kind == .Folder, s.filter) { continue }
+        let points = score(s.files[i].title, query)
+        if points == 0 { continue }
+        best.insert_top_k((points, i), 200) { a, b => a.0 > b.0 }
+    }
+    let hits: Vec<Row> = Vec.with_capacity(best.len() + s.found.len())
+    for hit in best {
+        let row = s.files[hit.1].clone()
+        row.priority = hit.0
+        row.group = "This Folder"
+        hits.push(move row)
+    }
     for item in s.found {
         let parent = std.path.parent(item.path) ?? ""
         if parent == s.dir || !wanted(item.folder, s.filter) { continue }
@@ -147,7 +158,7 @@ priv fn schedule_search(mut s: State) needs { std.sys.Clock } {
     s.notice = ""
     let q = s.query.trim()
     if std.text.char_count(q) >= 2 && q.len() <= 256 {
-        s.file_due = std.sys.Clock.now() + 110000000
+        s.file_due = std.sys.Clock.now() + 60000000
         s.notice = "Searching subfolders…"
     }
     refresh(mut s)

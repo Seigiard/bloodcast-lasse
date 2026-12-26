@@ -1489,6 +1489,12 @@ void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t
     RedrawWindow(ui.window, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
 }
 
+void bc_select(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t *action, size_t alen) {
+    ui.changing = TRUE;
+    ui.top = (int)SendMessageW(ui.list, LB_GETTOPINDEX, 0, 0);
+    bc_end(selected, status, slen, action, alen, NULL, 0, 0);
+}
+
 void bc_action(uint32_t index, const uint8_t *label, size_t len, uint32_t filter) {
     (void)filter;
     if (!ui.menu) ui.menu = CreatePopupMenu();

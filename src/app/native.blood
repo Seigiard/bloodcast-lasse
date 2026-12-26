@@ -24,6 +24,7 @@ priv extern service Native {
     fn begin(light: u32, glass: u32, depth: u32, query: [u8], placeholder: [u8], filter: [u8]) = "bc_begin"
     fn row(index: u32, group: [u8], title: [u8], subtitle: [u8], meta: [u8], icon: [u8], color: u32) = "bc_row"
     fn accessory(index: u32, avatar: [u8]) = "bc_accessory"
+    fn select(selected: u32, status: [u8], action: [u8]) = "bc_select"
     fn end(selected: u32, status: [u8], action: [u8], detail: [u8], loading: u32) = "bc_end"
     fn action(index: u32, label: [u8], filter: u32) = "bc_action"
     fn menu(filter: u32) = "bc_menu"
@@ -31,6 +32,7 @@ priv extern service Native {
     fn copy(text: [u8]) -> u32 = "bc_copy"
     fn paste(text: [u8]) -> u32 = "bc_paste"
     fn clipboard(mut text: [u8]) -> u32 = "bc_clipboard"
+    // 0 unchanged, 1 inspect rich formats, 2 text only.
     fn copied() -> u32 = "bc_copied"
     fn tidy() = "bc_tidy"
     fn rich(mut data: [u8]) -> u32 = "bc_rich"

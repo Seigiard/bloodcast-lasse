@@ -65,10 +65,12 @@ priv fn refresh(mut s: State) {
 }
 
 priv fn navigate(mut s: State, page: Page) {
+    if page != .Notes { s.notes = [] }
+    s.read_due = 0
     if (s.page == .Store || s.page == .Product) && page != .Store && page != .Product {
         s.market_seq += 1
         if s.bridge { s.outbox.push("{\"op\":\"market-stop\"}") }
-        s.market.clear()
+        s.market = []
         s.market_busy = false
         s.market_error = ""
         s.market_more = false
@@ -76,8 +78,8 @@ priv fn navigate(mut s: State, page: Page) {
     if s.page == .Files {
         s.file_revision += 1
         s.file_due = 0
-        s.files.clear()
-        s.found.clear()
+        s.files = []
+        s.found = []
         s.visits.clear()
         s.restore_file = ""
     }
@@ -120,7 +122,7 @@ priv fn back(mut s: State) {
         if s.page == .Files {
             s.file_due = 0
             s.file_revision += 1
-            s.found.clear()
+            s.found = []
             s.notice = ""
             s.restore_file = ""
         }

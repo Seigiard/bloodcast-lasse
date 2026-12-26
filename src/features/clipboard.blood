@@ -62,12 +62,12 @@ priv fn clipboard_rows(s: State) -> Vec<Row> {
             let glyph = if pinned { "pin" } else if category == "Links" { "link" } else { "clipboard" }
             list.push(Row {
                 id: text.clone(), title: compact(text.replace("\n", " "), 96), subtitle: category
-                icon: glyph, kind: .Clip, preview: text.clone(), keywords: text.clone()
+                icon: glyph, kind: .Clip, preview: text.clone()
                 info: text_info(text), group: if pinned { "Pinned" } else { "Recent" }, actions: labels
             })
         }
     }
-    rank(list, s.query, s.settings, false)
+    rank_previews(move list, s.query)
 }
 
 priv fn clip_action(mut s: State, row: Row, label: str) needs { Native, std.sys.Process, std.sys.Fs } {
