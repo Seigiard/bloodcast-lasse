@@ -40,6 +40,8 @@ priv struct Settings {
     light: bool = false
     history: bool = false
     ask_provider: str = ""
+    codex_model: str = ""
+    claude_model: str = ""
     onboarded: bool = false
     extensions: bool = true
     pinned_notes: Vec<str> = []

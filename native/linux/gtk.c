@@ -1318,9 +1318,17 @@ void bc_menu(uint32_t filter) {
     gdk_event_free(trigger);
 }
 
+// Keep edits local until close so typing a custom ID doesn't write settings per key.
+static void model_changed(GtkEntry *entry, gpointer key) {
+    g_object_set_data_full(G_OBJECT(settings), key, g_strdup(gtk_entry_get_text(entry)), g_free);
+}
+
 static void settings_closed(GtkWidget *widget, gpointer data) {
-    (void)widget;
     (void)data;
+    const char *codex = g_object_get_data(G_OBJECT(widget), "codex-model");
+    const char *claude = g_object_get_data(G_OBJECT(widget), "claude-model");
+    if (codex) enqueue_text(42, codex);
+    if (claude) enqueue_text(43, claude);
     settings = NULL;
     enqueue(21);
 }
@@ -1419,7 +1427,21 @@ static void extensions_changed(GtkSwitch *toggle, GParamSpec *spec, gpointer dat
     enqueue(39 | (gtk_switch_get_active(toggle) << 8));
 }
 
-void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags) {
+static void model_control(GtkWidget *box, const char *title, const char *key, const uint8_t *menu, size_t len) {
+    g_autofree char *value = string(menu, len);
+    g_auto(GStrv) lines = g_strsplit(value, "\n", -1);
+    GtkWidget *combo = gtk_combo_box_text_new_with_entry();
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), "Automatic");
+    for (size_t i = 1; lines[i]; ++i) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), lines[i]);
+    GtkEntry *field = GTK_ENTRY(gtk_bin_get_child(GTK_BIN(combo)));
+    gtk_entry_set_max_length(field, 256);
+    gtk_entry_set_text(field, *lines[0] ? lines[0] : "Automatic");
+    g_signal_connect(field, "changed", G_CALLBACK(model_changed), (gpointer)key);
+    preference(box, title, "Choose or enter a model ID.", combo);
+}
+
+void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags,
+                 const uint8_t *codex, size_t clen, const uint8_t *claude, size_t alen) {
     (void)glass;
     if (settings) {
         gtk_window_present(GTK_WINDOW(settings));
@@ -1439,6 +1461,8 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
     gtk_combo_box_set_active(GTK_COMBO_BOX(provider), (int)((flags >> 9) & 7) - 1);
     g_signal_connect(provider, "changed", G_CALLBACK(provider_changed), NULL);
     preference(box, "Ask AI", "Default provider for questions.", provider);
+    model_control(box, "Codex CLI model", "codex-model", codex, clen);
+    model_control(box, "Claude Code model", "claude-model", claude, alen);
     preference(box, "Global shortcut", NULL, gtk_label_new(shortcut_text(flags)));
     pack(box, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE);
     GtkWidget *commands = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
@@ -1711,7 +1735,7 @@ uint32_t bc_poll(uint32_t wait_ms, uint8_t *text, size_t capacity) {
     }
     g_autofree Event *event = g_queue_pop_head(&events);
     if (!event) return 0;
-    if (event->code != 1 && event->code != 22) return event->code;
+    if (event->code != 1 && event->code != 22 && event->code != 42 && event->code != 43) return event->code;
     if (event->code == 22 && strlen(event->text) > capacity) {
         g_queue_push_head(&events, g_steal_pointer(&event));
         return 0;

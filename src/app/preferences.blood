@@ -23,7 +23,10 @@ priv fn show_settings(mut s: State) needs { Native, std.sys.Fs, std.sys.Env } {
     s.visible = false
     Native.show(0)
     navigate(mut s, .Home)
-    Native.settings(flag(s.settings.light), flag(s.settings.glass), flag(s.settings.history), s.capabilities | ai_settings_flags(s) | (flag(s.settings.encrypted) << 5) | (flag(s.settings.extensions) << 8))
+    let flags = s.capabilities | ai_settings_flags(s) | (flag(s.settings.encrypted) << 5) | (flag(s.settings.extensions) << 8)
+    let codex = model_menu(s.settings.codex_model, codex_models(s.home))
+    let claude = model_menu(s.settings.claude_model, ["sonnet", "opus", "haiku", "fable"])
+    Native.settings(flag(s.settings.light), flag(s.settings.glass), flag(s.settings.history), flags, codex, claude)
 }
 
 // The settings window closes before handing an action back to the launcher.

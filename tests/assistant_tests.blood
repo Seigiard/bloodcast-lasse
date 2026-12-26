@@ -63,3 +63,50 @@ test "CLI answers support copy and save and discard failed or cancelled output" 
         assert s.answer.is_empty()
     }
 }
+
+test "the CLI models are independent, persistent and override environment defaults" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("BLOODCAST_CODEX_MODEL", "environment-id")
+        let s = State { home: "/home", data: "/data", assets: ".", query: "question" }
+        s.settings = std.json.decode<Settings>("{\"ask_provider\":\"claude\"}")?
+        assert cli_model(s.settings, "codex") == "environment-id"
+        assert !cli_job(s, "claude", "/bin/claude").argv.contains("--model")
+        select_model(mut s, 42, "  test-codex  ")
+        select_model(mut s, 43, "custom/claude:1")
+        assert s.save && s.settings.ask_provider == "claude"
+        s.settings = std.json.decode<Settings>(std.json.encode(s.settings))?
+        let codex = cli_job(s, "codex", "/bin/codex")
+        let claude = cli_job(s, "claude", "/bin/claude")
+        assert codex.argv[codex.argv.len() - 3] == "--model" && codex.argv[codex.argv.len() - 2] == "test-codex"
+        assert claude.argv[claude.argv.len() - 2] == "--model" && claude.argv[claude.argv.len() - 1] == "custom/claude:1"
+        assert !codex.argv.contains("environment-id") && !claude.argv.contains("test-codex")
+        s.save = false
+        select_model(mut s, 42, "--other-flag")
+        select_model(mut s, 43, "invalid\nname")
+        assert !s.save && s.settings.codex_model == "test-codex" && s.settings.claude_model == "custom/claude:1"
+        select_model(mut s, 42, "")
+        assert cli_model(s.settings, "codex") == "environment-id" && cli_model(s.settings, "claude") == "custom/claude:1"
+        select_model(mut s, 43, "Automatic")
+        assert !cli_job(s, "claude", "/bin/claude").argv.contains("--model")
+    }
+}
+
+test "model menus preserve custom choices and filter the local Codex catalog" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Env.Test.set("CODEX_HOME", "/custom")
+        std.sys.Fs.make_dir_all("/custom")?
+        let path = "/custom/models_cache.json"
+        let suggestions = codex_models("/home")
+        assert !suggestions.is_empty()
+        std.sys.Fs.write_atomic(path, "broken")?
+        assert codex_models("/home") == suggestions
+        std.sys.Fs.write_atomic(path, """
+{"unknown":true,"models":[{"slug":"shown","visibility":"list","extra":3},{"slug":"hidden","visibility":"hide"},{"slug":"shown","visibility":"list"},{"slug":"-oops","visibility":"list"},{"slug":"second","visibility":"list"}]}
+""")?
+        let ids = codex_models("/home")
+        assert ids == ["shown", "second"]
+        assert model_menu("custom", ids) == "custom\ncustom\nshown\nsecond"
+        assert model_menu("second", ids) == "second\nshown\nsecond"
+        assert model_menu("", ids) == "\nshown\nsecond"
+    }
+}

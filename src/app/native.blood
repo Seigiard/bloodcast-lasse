@@ -7,7 +7,7 @@ priv extern service Native {
     fn targets(mut data: [u8]) -> u32 = "bc_targets"
     fn focus(index: u32) -> u32 = "bc_focus"
     fn show(visible: u32) = "bc_show"
-    fn settings(light: u32, glass: u32, history: u32, flags: u32) = "bc_settings"
+    fn settings(light: u32, glass: u32, history: u32, flags: u32, codex: [u8], claude: [u8]) = "bc_settings"
     fn editor(content: [u8], fresh: u32) = "bc_editor"
     fn confirm(title: [u8], message: [u8], verb: [u8], destructive: u32) -> u32 = "bc_confirm"
     fn welcome(flags: u32, light: u32, history: u32, logo: [u8]) = "bc_welcome"

@@ -106,7 +106,13 @@ Open **Bloodcast Settings → Ask AI** to choose a default. On Mac, type a quest
 
 The CLIs run locally and may send your question to a remote model. Bloodcast asks for confirmation before CLI and cloud requests. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
 
-Bloodcast looks on `PATH` and in common installation folders. On Windows, use native executables. To choose another executable, set `BLOODCAST_CODEX_PATH` or `BLOODCAST_CLAUDE_PATH` to its absolute path in Bloodcast’s environment. Set `BLOODCAST_CODEX_MODEL` or `BLOODCAST_CLAUDE_MODEL` to pass a model name. Restart Bloodcast after changing these variables.
+### Choosing CLI models
+
+In **Settings → Ask AI**, choose a model separately for **Codex CLI** and **Claude Code**. Your choices apply to the next question and stay saved when you switch providers. Codex suggestions come from its local model catalog when available. Claude Code offers model aliases such as `sonnet` and `opus`. Availability depends on your CLI version and account.
+
+Choose **Custom…** on Mac or type directly into the model field on Linux or Windows to enter another model ID. **Automatic** uses the corresponding `BLOODCAST_CODEX_MODEL` or `BLOODCAST_CLAUDE_MODEL` environment variable if set. Otherwise the CLI chooses its default.
+
+Bloodcast looks on `PATH` and in common installation folders. On Windows, use native executables. To choose another executable, set `BLOODCAST_CODEX_PATH` or `BLOODCAST_CLAUDE_PATH` to its absolute path in Bloodcast’s environment. Restart Bloodcast after changing environment variables.
 
 ## Extensions
 

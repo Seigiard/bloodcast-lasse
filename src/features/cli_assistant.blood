@@ -45,7 +45,8 @@ priv fn cli_job(s: State, provider: str, path: str) -> Job needs { std.sys.Env }
          "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--permission-mode", "dontAsk"]
     }
     argv.append_cloned(options)
-    if std.sys.Env.var_non_empty("BLOODCAST_${std.text.upper(provider)}_MODEL") is .Some(model) {
+    let model = cli_model(s.settings, provider)
+    if !model.is_empty() {
         argv.push("--model")
         argv.push(model)
     }

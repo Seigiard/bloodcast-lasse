@@ -13,6 +13,7 @@ typedef NS_ENUM(NSInteger, LauncherDestination) {
 @property SettingsPage page;
 @property BOOL light, glass, history, encrypted, extensions;
 @property uint32_t flags;
+@property NSMutableArray<NSString *> *codexModels, *claudeModels;
 @end
 
 // The document grows downwards from the toolbar, including at the minimum window size.
@@ -57,8 +58,9 @@ static NSView *row(NSString *name, NSString *hint, NSView *control) {
     text.translatesAutoresizingMaskIntoConstraints = control.translatesAutoresizingMaskIntoConstraints = NO;
     [line addSubview:text];
     [line addSubview:control];
-    [control setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
-    [control setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSLayoutPriority sizing = [control isKindOfClass:NSPopUpButton.class] ? NSLayoutPriorityDefaultHigh : NSLayoutPriorityRequired;
+    [control setContentHuggingPriority:sizing forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [control setContentCompressionResistancePriority:sizing forOrientation:NSLayoutConstraintOrientationHorizontal];
     [NSLayoutConstraint activateConstraints:@[
         [line.heightAnchor constraintGreaterThanOrEqualToConstant:44],
         [control.trailingAnchor constraintEqualToAnchor:line.trailingAnchor constant:-14],
@@ -144,7 +146,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
                        @"appearance theme light dark translucent background glass transparency",
                        @"clipboard history privacy encrypted storage copy paste",
                        @"extensions raycast store manage install folder plugins",
-                       @"ask ai default provider apple intelligence ollama codex cli claude code openai anthropic model terminal"];
+                       @"ask ai default provider apple intelligence ollama codex cli claude code openai anthropic model terminal gpt opus sonnet haiku fable"];
     NSMutableArray *results = [NSMutableArray new];
     NSString *query = [_search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSArray *words = [query componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
@@ -344,6 +346,62 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     emit(41 | (provider << 8));
 }
 
+- (NSPopUpButton *)modelPicker:(NSArray<NSString *> *)models name:(NSString *)name code:(NSInteger)code {
+    NSPopUpButton *picker = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    picker.tag = code;
+    picker.target = self;
+    picker.action = @selector(modelChanged:);
+    picker.accessibilityLabel = name;
+    picker.cell.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    [picker.widthAnchor constraintEqualToConstant:192].active = YES;
+    [picker addItemWithTitle:@"Automatic"];
+    [picker.menu addItem:NSMenuItem.separatorItem];
+    for (NSUInteger i = 1; i < models.count; i++) [picker addItemWithTitle:models[i]];
+    [picker.menu addItem:NSMenuItem.separatorItem];
+    [picker addItemWithTitle:@"Custom…"];
+    [picker selectItemWithTitle:models.firstObject.length ? models.firstObject : @"Automatic"];
+    picker.toolTip = picker.titleOfSelectedItem;
+    return picker;
+}
+
+- (void)modelChanged:(NSPopUpButton *)sender {
+    NSMutableArray *models = sender.tag == 42 ? _codexModels : _claudeModels;
+    NSString *model = sender.indexOfSelectedItem == 0 ? @"" : sender.titleOfSelectedItem;
+    if (sender.selectedItem == sender.lastItem) {
+        NSString *old = models.firstObject;
+        [sender selectItemWithTitle:old.length ? old : @"Automatic"];
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = [@"Custom " stringByAppendingString:sender.accessibilityLabel];
+        alert.informativeText = @"Enter the model ID accepted by the command line tool.";
+        NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 300, 24)];
+        field.stringValue = old;
+        field.placeholderString = @"Model ID";
+        field.accessibilityLabel = @"Model ID";
+        alert.accessoryView = field;
+        alert.window.initialFirstResponder = field;
+        [alert addButtonWithTitle:@"Use Model"];
+        [alert addButtonWithTitle:@"Cancel"];
+        NSCharacterSet *invalid = [NSCharacterSet characterSetWithRange:NSMakeRange(33, 94)].invertedSet;
+        do {
+            if ([alert runModal] != NSAlertFirstButtonReturn) return;
+            model = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (model.length && model.length <= 256 && ![model hasPrefix:@"-"] && ![model isEqual:@"Automatic"] &&
+                [model rangeOfCharacterFromSet:invalid].location == NSNotFound) break;
+            alert.informativeText = @"Use 1–256 printable ASCII characters without spaces or a leading dash.";
+            NSBeep();
+        } while (YES);
+        if (![models containsObject:model]) {
+            [models addObject:model];
+            [sender insertItemWithTitle:model atIndex:sender.numberOfItems - 2];
+        }
+        [sender selectItemWithTitle:model];
+    }
+    sender.toolTip = sender.titleOfSelectedItem;
+    if ([model isEqual:models.firstObject]) return;
+    models[0] = model;
+    [app.events addObject:@[@(sender.tag), model]];
+}
+
 - (NSArray<NSView *> *)aiPage {
     NSPopUpButton *provider = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [provider addItemsWithTitles:@[@"Apple Intelligence", @"Ollama", @"Codex CLI", @"Claude Code", @"OpenAI", @"Anthropic"]];
@@ -351,18 +409,18 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     provider.accessibilityLabel = @"Default Ask AI provider";
     provider.target = self;
     provider.action = @selector(providerChanged:);
-    NSTextField *codex = settingText(_flags & 4096 ? @"Installed" : @"Not found", 13, NSFontWeightRegular, NSColor.secondaryLabelColor);
-    NSTextField *claude = settingText(_flags & 8192 ? @"Installed" : @"Not found", 13, NSFontWeightRegular, NSColor.secondaryLabelColor);
+    NSPopUpButton *codex = [self modelPicker:_codexModels name:@"Codex CLI model" code:42];
+    NSPopUpButton *claude = [self modelPicker:_claudeModels name:@"Claude Code model" code:43];
     return @[
         group(@[
             row(@"Default provider", @"Press Tab in the launcher to ask this provider.", provider),
             row(@"Ask a question", nil, [self button:@"Open Ask AI…" destination:AskQuestion])
         ]),
-        section(@"Command Line Tools", @[
-            row(@"Codex CLI", _flags & 4096 ? @"Sign in with codex login in Terminal." : @"Install Codex CLI, then reopen Settings.", codex),
-            row(@"Claude Code", _flags & 8192 ? @"Sign in with claude auth login in Terminal." : @"Install Claude Code, then reopen Settings.", claude)
+        section(@"Command Line Models", @[
+            row(@"Codex CLI", _flags & 4096 ? @"Installed · Sign in with codex login." : @"Install Codex CLI, then reopen Settings.", codex),
+            row(@"Claude Code", _flags & 8192 ? @"Installed · Sign in with claude auth login." : @"Install Claude Code, then reopen Settings.", claude)
         ]),
-        settingText(@"These tools run on your Mac and may send questions to a remote model. Bloodcast asks for confirmation first. Usage charges may apply.", 12, NSFontWeightRegular, NSColor.secondaryLabelColor)
+        settingText(@"Automatic uses your environment override or the tool’s default model. These tools may send questions to a remote model. Bloodcast asks for confirmation first. Usage charges may apply.", 12, NSFontWeightRegular, NSColor.secondaryLabelColor)
     ];
 }
 
@@ -484,7 +542,8 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 
 @end
 
-void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags) {
+void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags,
+                 const uint8_t *codex, size_t clen, const uint8_t *claude, size_t alen) {
     @autoreleasepool {
         SettingsWindow *prefs = [[SettingsWindow alloc] initWithContentRect:NSMakeRect(0, 0, 780, 500)
             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
@@ -499,6 +558,8 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
         prefs.encrypted = (flags & 32) != 0;
         prefs.extensions = (flags & 256) != 0;
         prefs.flags = flags;
+        prefs.codexModels = [[str(codex, clen) componentsSeparatedByString:@"\n"] mutableCopy];
+        prefs.claudeModels = [[str(claude, alen) componentsSeparatedByString:@"\n"] mutableCopy];
         [prefs build];
         prefs.contentMinSize = NSMakeSize(710, 420);
         [prefs setContentSize:NSMakeSize(780, 500)];

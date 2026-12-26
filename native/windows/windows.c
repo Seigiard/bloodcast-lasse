@@ -1124,6 +1124,17 @@ static void saveNote(void) {
 
 static INT_PTR CALLBACK dialogProc(HWND dialog, UINT msg, WPARAM w, LPARAM l) {
     if (msg == WM_CLOSE || (msg == WM_COMMAND && LOWORD(w) == IDCANCEL)) {
+        if (ui.cancel == 21) {
+            for (int id = 42; id <= 43; ++id) {
+                HWND combo = GetDlgItem(dialog, id);
+                if (!combo) continue;
+                Event *event = calloc(1, sizeof *event + 257 * sizeof(wchar_t));
+                if (!event) continue;
+                event->code = id;
+                GetWindowTextW(combo, event->text, 257);
+                enqueue(event);
+            }
+        }
         emit(ui.cancel);
         DestroyWindow(dialog);
         return TRUE;
@@ -1157,7 +1168,7 @@ static INT_PTR CALLBACK dialogProc(HWND dialog, UINT msg, WPARAM w, LPARAM l) {
 }
 
 static HWND setting(int id, const wchar_t *text, DWORD style, int x, int y, int width, int height) {
-    const wchar_t *type = !id ? L"STATIC" : (id == 16 || id == 41) ? L"COMBOBOX" : L"BUTTON";
+    const wchar_t *type = !id ? L"STATIC" : (id == 16 || (id >= 41 && id <= 43)) ? L"COMBOBOX" : L"BUTTON";
     HWND control = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | (id ? WS_TABSTOP : 0) | style,
                                     px(x), px(y), px(width), px(height), ui.dialog, (HMENU)(INT_PTR)id,
                                     GetModuleHandleW(NULL), NULL);
@@ -1217,9 +1228,29 @@ static void preferences(int y, uint32_t light, uint32_t history, uint32_t flags,
     CheckDlgButton(ui.dialog, 39, (flags & 256) ? BST_CHECKED : BST_UNCHECKED);
 }
 
-void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags) {
+static void modelControl(int id, const wchar_t *title, int y, const uint8_t *menu, size_t len) {
+    wchar_t *value = wide(menu, len);
+    if (!value) return;
+    setting(0, title, SS_CENTERIMAGE, 22, y, 150, 24);
+    HWND combo = setting(id, L"", CBS_DROPDOWN | CBS_AUTOHSCROLL, 176, y + 1, 202, 180);
+    SendMessageW(combo, CB_LIMITTEXT, 256, 0);
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)L"Automatic");
+    wchar_t *line = value;
+    for (;;) {
+        wchar_t *end = wcschr(line, L'\n');
+        if (end) *end = 0;
+        if (line != value && *line) SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)line);
+        if (!end) break;
+        line = end + 1;
+    }
+    SetWindowTextW(combo, *value ? value : L"Automatic");
+    free(value);
+}
+
+void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags,
+                 const uint8_t *codex, size_t clen, const uint8_t *claude, size_t alen) {
     int glassRow = (flags & 4) ? 32 : 0, offset = glassRow + 48;
-    if (!newDialog(L"Bloodcast Settings", 400, 236 + offset, 21)) return;
+    if (!newDialog(L"Bloodcast Settings", 400, 308 + offset, 21)) return;
     preferences(18, light, history, flags, glassRow != 0);
     if (glassRow) CheckDlgButton(ui.dialog, 18, glass ? BST_CHECKED : BST_UNCHECKED);
     setting(0, L"Ask AI provider", SS_CENTERIMAGE, 22, 109 + offset, 185, 24);
@@ -1227,7 +1258,9 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
     const wchar_t *names[] = {L"Ollama", L"Codex CLI", L"Claude Code", L"OpenAI", L"Anthropic"};
     for (size_t i = 0; i < ARRAYSIZE(names); ++i) SendMessageW(provider, CB_ADDSTRING, 0, (LPARAM)names[i]);
     SendMessageW(provider, CB_SETCURSEL, ((flags >> 9) & 7) - 1, 0);
-    offset += 36;
+    modelControl(42, L"Codex CLI model", 145 + offset, codex, clen);
+    modelControl(43, L"Claude Code model", 181 + offset, claude, alen);
+    offset += 108;
     setting(0, L"Keyboard shortcut", 0, 22, 113 + offset, 185, 22);
     setting(0, flags & 8 ? L"Ctrl + Alt + Space" : flags & 2 ? L"Alt + Space" : L"Not registered",
             SS_RIGHT, 214, 113 + offset, 164, 22);
@@ -1580,7 +1613,7 @@ uint32_t bc_poll(uint32_t wait_ms, uint8_t *text, size_t capacity) {
     ui.first = event->next;
     if (!ui.first) ui.last = NULL;
     uint32_t result = event->code;
-    if (result == 1 || result == 22) result |= utf8(event->text, lstrlenW(event->text), text, capacity) << 8;
+    if (result == 1 || result == 22 || result == 42 || result == 43) result |= utf8(event->text, lstrlenW(event->text), text, capacity) << 8;
     free(event);
     return result;
 }

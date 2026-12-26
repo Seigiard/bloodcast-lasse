@@ -602,10 +602,14 @@ uint32_t bc_poll(uint32_t wait, uint8_t *text, size_t cap) {
         id entry = app.events.firstObject;
         [app.events removeObjectAtIndex:0];
         if ([entry isKindOfClass:NSNumber.class]) return [entry unsignedIntValue];
-        BOOL note = [entry isKindOfClass:NSData.class];
-        NSData *data = note ? entry : [entry dataUsingEncoding:NSUTF8StringEncoding];
+        uint32_t kind = 1;
+        if ([entry isKindOfClass:NSArray.class]) {
+            kind = [entry[0] unsignedIntValue];
+            entry = entry[1];
+        } else if ([entry isKindOfClass:NSData.class]) kind = 22;
+        NSData *data = kind == 22 ? entry : [entry dataUsingEncoding:NSUTF8StringEncoding];
         if (data.length > cap) { NSBeep(); return 0; }
         [data getBytes:text length:data.length];
-        return (note ? 22 : 1) | (uint32_t)(data.length << 8);
+        return kind | (uint32_t)(data.length << 8);
     }
 }

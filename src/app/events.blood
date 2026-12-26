@@ -44,6 +44,9 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         if kind == 20 { reload(mut s) }
         if kind == 39 { use_extensions(mut s, index == 1) }
         if kind == 41 { select_provider(mut s, index) }
+        if (kind == 42 || kind == 43) && index <= text.len {
+            select_model(mut s, kind, std.text.from_utf8_lossy(text[0..index]))
+        }
         if kind == 21 { leave_settings(mut s, index) }
         return
     }
