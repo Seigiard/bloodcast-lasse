@@ -112,7 +112,7 @@ static NSView *group(NSArray<NSView *> *rows) {
 
 static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     NSTextField *title = settingText(name, 13, NSFontWeightSemibold, NSColor.labelColor);
-    title.accessibilityRole = NSAccessibilityHeadingRole;
+    if (@available(macOS 26, *)) title.accessibilityRole = NSAccessibilityHeadingRole;
     NSView *box = group(rows);
     NSStackView *stack = vertical(@[title, box], 8);
     [box.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
