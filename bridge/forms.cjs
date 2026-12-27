@@ -24,15 +24,19 @@ function Form(props) {
 Object.assign(Form, {
   TextField: field("text"), TextArea: field("area"), PasswordField: field("password"),
   Checkbox: field("check"), FilePicker: field("files"),
-  DatePicker: Object.assign(field("date"), { Type: { Date: "date", DateTime: "date_time" } }),
+  DatePicker: Object.assign(field("date"), {
+    Type: { Date: "date", DateTime: "date_time" },
+    isFullDay: (date) => !(date.getHours() || date.getMinutes() || date.getSeconds()),
+  }),
   Dropdown: Object.assign(field("choice"), { Item: "option", Section: "group" }),
   TagPicker: Object.assign(field("tags"), { Item: "option", Section: "group" }),
-  Description: "description", Separator: () => null,
+  Description: "description", Separator: "separator",
+  LinkAccessory: "link",
   DropdownItem: "option", DropdownSection: "group", TagPickerItem: "option",
 });
 
-function SubmitForm({ title = "Submit Form", onSubmit }) {
-  return h("action", { title, onSubmit });
+function SubmitForm({ title = "Submit Form", icon = "raycast://icons/Checkmark", ...props }) {
+  return h("action", { ...props, title, icon });
 }
 
 function options(node) {
@@ -75,14 +79,14 @@ function Editor({ props, title, value, accept, notify }) {
     accept(next);
   };
   return h("list", {
-    filtering: false, searchBarPlaceholder: props.placeholder || title, onSearchTextChange: setDraft,
+    filtering: false, navigationTitle: title, searchBarPlaceholder: props.placeholder || title, onSearchTextChange: setDraft,
   }, editRow(`Apply ${title}`, draft || "Empty", apply));
 }
 
 function Picker({ props, title, choices, value, accept }) {
   const multiple = props.kind === "tags";
   const [selected, setSelected] = useState(multiple ? value : [value]);
-  return h("list", { searchBarPlaceholder: title, onSearchTextChange: props.onSearchTextChange },
+  return h("list", { navigationTitle: title, searchBarPlaceholder: title, onSearchTextChange: props.onSearchTextChange },
     multiple && editRow("Apply Selection", `${selected.length} selected`, () => accept(selected)),
     choices.map((choice) => {
       const checked = selected.includes(choice.value);
@@ -105,6 +109,45 @@ function accessoryAction(node, { push, pop }) {
   return { title, onAction: () => push(h(Picker, { props, title, choices, value, accept })) };
 }
 
+function restricted({ kind, id, title, label }) {
+  return kind === "password" || sensitive(id) || sensitive(title || label || id);
+}
+
+function formView(root, markup, revisions) {
+  return root.children.filter(({ type }) => type !== "panel").map(({ type, props, children }) => {
+    if (type !== "field") return { kind: type, title: props.title, text: props.text };
+    const { id, kind, title, info, error } = props;
+    if (restricted(props)) return { kind: "secret", id, title: title || props.label || id, text: unsupportedSecret };
+    const node = { children };
+    const choices = options(node);
+    const value = initialValue(props, choices);
+    return {
+      id, kind, title, info, error, value, revision: revisions[id], label: props.label,
+      placeholder: props.placeholder, focus: props.autoFocus, type: props.type, min: props.min, max: props.max,
+      multiple: props.allowMultipleSelection ?? true, files: props.canChooseFiles ?? true,
+      folders: props.canChooseDirectories ?? false, hidden: props.showHiddenFiles ?? false,
+      options: choices.length ? choices.map(({ title, value, icon }) => ({ title, value, image: markup.image(icon) })) : undefined,
+    };
+  });
+}
+
+function changeField(root, { id, event, value }) {
+  const node = root?.children.find(({ type, props }) => type === "field" && props.id === id);
+  if (!node || restricted(node.props)) return;
+  const { kind, min, max, commit, onBlur, onFocus } = node.props;
+  const present = initialValue(node.props, options(node));
+  if (event === "focus") return onFocus?.({ type: "focus", target: { id, value: present } });
+  if (event === "blur") return onBlur?.({ type: "blur", target: { id, value: present } });
+  if (kind === "date") {
+    const date = value ? new Date(value) : null;
+    if (date && (!Number.isFinite(date.getTime()) || date < min || date > max)) return;
+    return commit(date);
+  }
+  if (kind === "check") return commit(Boolean(value));
+  if (kind === "tags" || kind === "files") return commit(Array.isArray(value) ? value.map(String) : []);
+  commit(String(value ?? ""));
+}
+
 function formRows(root, actions, add, { push, pop, notify }) {
   const fields = root.children.filter((child) => child.type === "field");
   const values = Object.create(null);
@@ -113,7 +156,7 @@ function formRows(root, actions, add, { push, pop, notify }) {
     const props = node.props;
     const { id, kind, label, onBlur, onFocus, commit } = props;
     const title = props.title || label || id;
-    if (kind === "password" || sensitive(id) || sensitive(title)) {
+    if (restricted(props)) {
       problem = unsupportedSecret;
       add(id, title, unsupportedSecret, "", [{ title: "Unavailable", onAction: () => notify(unsupportedSecret) }]);
       continue;
@@ -157,4 +200,4 @@ function formRows(root, actions, add, { push, pop, notify }) {
     .map(({ props }) => [props.title, props.text].filter(Boolean).join(": ")).join("\n\n");
 }
 
-module.exports = { Form, SubmitForm, formRows, sensitive, accessoryAction };
+module.exports = { Form, SubmitForm, accessoryAction, changeField, formRows, formView, options, sensitive };

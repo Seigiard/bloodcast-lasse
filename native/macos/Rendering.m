@@ -61,13 +61,28 @@ static NSAttributedString *footerTitle(NSString *title, NSColor *color, NSArray<
     return text;
 }
 
+void bc_compact(uint32_t on) { app.compact = on; }
+
+static void fitWindow(void) {
+    NSRect frame = app.window.frame;
+    CGFloat height = app.compact ? compactHeight : panelHeight;
+    if (NSHeight(frame) == height) return;
+    frame.origin.y += NSHeight(frame) - height;
+    frame.size.height = height;
+    [app.window setFrame:frame display:YES];
+    placeToast();
+}
+
 static void layoutFooter(NSString *status, NSString *action) {
     CGFloat actionWidth = 0;
     app.actionPill.hidden = !action.length;
-    if (action.length && [app.primary.accessibilityLabel isEqual:action]) {
+    static BOOL submitting;
+    BOOL form = extensionIs(@"form");
+    if (action.length && form == submitting && [app.primary.accessibilityLabel isEqual:action]) {
         actionWidth = NSWidth(app.actionPill.frame);
     } else if (action.length) {
-        app.primary.attributedTitle = footerTitle(action, NSColor.labelColor, @[@"↵"]);
+        app.primary.attributedTitle = footerTitle(action, NSColor.labelColor, form ? @[@"⌘", @"↵"] : @[@"↵"]);
+        submitting = form;
         app.actions.attributedTitle = footerTitle(@"Actions", ink(0.55), @[@"⌘", @"K"]);
         [app.primary setAccessibilityLabel:action];
         CGFloat first = ceil(app.primary.attributedTitle.size.width) + 18;
@@ -245,11 +260,12 @@ void bc_layout(uint32_t mode, const uint8_t *t, size_t tl, const uint8_t *p, siz
             [category appendAttributedString:attachment(glyph(@"chevron-down", 13), -2)];
         }
         app.filter.attributedTitle = category;
+        CGFloat below = NSHeight(app.body.bounds) - panelHeight;
         CGFloat right = mode == 1 ? panelWidth - 76 : panelWidth - 14;
         CGFloat filterWidth = ceil(category.size.width) + 24;
-        app.filter.frame = NSMakeRect(right - filterWidth, 436, filterWidth, 28);
+        app.filter.frame = NSMakeRect(right - filterWidth, below + 436, filterWidth, 28);
         CGFloat left = app.back.hidden ? 17 : 48;
-        app.field.frame = NSMakeRect(left, 437, right - left - (app.filter.hidden ? 0 : filterWidth + 6), 24);
+        app.field.frame = NSMakeRect(left, below + 437, right - left - (app.filter.hidden ? 0 : filterWidth + 6), 24);
         app.preview.hidden = mode != 2;
         CGFloat width = mode == 2 ? 317 : panelWidth;
         app.scroll.frame = NSMakeRect(0, 0, width, listHeight);
@@ -445,16 +461,20 @@ void bc_select(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a,
         if (![app.status.stringValue isEqual:status] || ![app.primary.accessibilityLabel isEqual:action] || app.actionPill.hidden != !al)
             layoutFooter(status, action);
         selectResult(selected, app.table.selectedRow, app.scroll.contentView.bounds.origin);
+        selectExtension(selected);
         app.updating = NO;
     }
 }
 
 void bc_end(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, size_t al, const uint8_t *d, size_t dl, uint32_t loading) {
     @autoreleasepool {
+        BOOL expanding = !app.compact && NSHeight(app.window.frame) == compactHeight;
+        fitWindow();
         layoutFooter(str(s, sl), str(a, al));
         [(NSTextView *)app.field.currentEditor setInsertionPointColor:NSColor.labelColor];
         app.detail.hidden = !dl;
-        app.scroll.hidden = loading || dl > 0 || app.layout >= 3;
+        app.contextPill.hidden = app.compact;
+        app.scroll.hidden = app.compact || loading || dl > 0 || app.layout >= 3;
         app.emojiScroll.hidden = dl > 0 || app.layout != 4;
         app.tiles.hidden = loading || app.layout != 3 || dl > 0;
         BOOL resolved = app.skeleton && !loading;
@@ -464,14 +484,16 @@ void bc_end(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, si
         NSPoint origin = app.scroll.contentView.bounds.origin;
         app.rows = app.nextRows;
         app.nextRows = nil;
+        prepareExtension();
         [app.table reloadData];
         if (!app.tiles.hidden) layoutTiles(selected);
         selectResult(selected, before, origin);
+        layoutExtension(selected, loading);
         app.updating = NO;
         [CATransaction commit];
         if (loading) {
             if (app.direction) arrive(app.skeleton, app.direction * 14, 0, 0.17);
-        } else if (app.direction || resolved) {
+        } else if (app.direction || resolved || expanding) {
             for (NSView *view in @[app.scroll, app.tiles, app.emojiScroll, app.preview, app.detail])
                 if (!view.hidden) arrive(view, app.direction * 14, 0, app.direction ? 0.17 : 0.11);
         }

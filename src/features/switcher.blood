@@ -39,13 +39,13 @@ priv fn snapshot_windows(mut s: State) needs { Native } {
     let bytes = std.buf.slice_u8_mut(mut storage, 0, 1048576)
     let count = Native.targets(mut bytes).to_u64()
     s.targets.clear()
-    s.notice = ""
-    if count > bytes.len { s.notice = "This desktop doesn’t expose a window list" }
+    s.status = ""
+    if count > bytes.len { s.status = "This desktop doesn’t expose a window list" }
     else {
         s.targets = target_rows(std.text.from_utf8_lossy(bytes[0..count]))
-        if s.targets.is_empty() { s.notice = "No other windows are open" }
+        if s.targets.is_empty() { s.status = "No other windows are open" }
         else if (s.capabilities & 64) != 0 && s.filter != 1 {
-            s.notice = "Window titles need Accessibility access"
+            s.status = "Window titles need Accessibility access"
             for target in mut s.targets { target.actions.push("Open Accessibility Settings") }
         }
     }
@@ -56,5 +56,5 @@ priv fn switch_target(mut s: State, index: u32, action: u64) needs { Native } {
     if action != 0 { snapshot_windows(mut s); return }
     if Native.focus(index) == 1 { s.hide = true; return }
     snapshot_windows(mut s)
-    s.notice = "Couldn’t focus that window. The list has been refreshed."
+    toast(mut s, .Failure, "Couldn’t focus that window. The list has been refreshed.")
 }

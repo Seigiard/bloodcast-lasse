@@ -82,7 +82,7 @@ priv fn system_command(mut s: State, row: Row) needs { Native } {
     if !warning.is_empty() && Native.confirm("${row.title}?", warning, row.title, flag(row.id == "system:empty-trash")) == 0 { return }
     s.hide = !row.id.starts_with("system:volume")
     if row.id == "system:lock" && std.os.target() is .MacOs {
-        if Native.lock() == 0 { s.hide = false; s.notice = "Couldn’t lock the screen" }
+        if Native.lock() == 0 { s.hide = false; toast(mut s, .Failure, "Couldn’t lock the screen") }
         return
     }
     s.system_title = row.title.clone()
@@ -109,7 +109,6 @@ priv fn finish_system(mut s: State, ok: bool, message: str) needs { Native, std.
         }
         return
     }
-    if !s.visible && s.window == .Panel { show_panel(mut s) }
-    s.notice = "${s.system_title} didn’t work"
+    toast(mut s, .Failure, "${s.system_title} didn’t work")
     s.changed = true
 }

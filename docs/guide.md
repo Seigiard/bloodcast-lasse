@@ -16,6 +16,10 @@ Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
 
 If the shortcut is taken, Bloodcast tries `Ctrl Alt Space`. Most Wayland desktops reserve both, so bind the executable in your desktop's shortcut settings instead. It then runs once each time you press it.
 
+For a smaller launcher, turn on **Compact mode** in **Settings → Appearance** (it's directly in Settings on Linux and Windows). It shows only the search bar until you type or press `↓`.
+
+Messages from Bloodcast and its extensions appear in a small toast below the launcher, or at the bottom of the screen when the launcher is hidden.
+
 Search for “Welcome to Bloodcast” to see the first-run window again, or “Quit Bloodcast” to stop it.
 
 ## Applications
@@ -106,11 +110,13 @@ Open **Bloodcast Settings → Ask AI** to choose a default. On Mac, type a quest
 
 The CLIs run locally and may send your question to a remote model. Bloodcast asks for confirmation before CLI and cloud requests. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
 
-### Choosing CLI models
+### Choosing CLI models and reasoning effort
 
 In **Settings → Ask AI**, choose a model separately for **Codex CLI** and **Claude Code**. Your choices apply to the next question and stay saved when you switch providers. Codex suggestions come from its local model catalog when available. Claude Code offers model aliases such as `sonnet` and `opus`. Availability depends on your CLI version and account.
 
 Choose **Custom…** on Mac or type directly into the model field on Linux or Windows to enter another model ID. **Automatic** uses the corresponding `BLOODCAST_CODEX_MODEL` or `BLOODCAST_CLAUDE_MODEL` environment variable if set. Otherwise the CLI chooses its default.
+
+Set **Reasoning effort** for each tool from **Low** to **Max**. Higher levels take longer and use more of your plan, so Bloodcast waits up to 10 minutes instead of 2 from **High** up. **Automatic** leaves the level to the CLI.
 
 Bloodcast looks on `PATH` and in common installation folders. On Windows, use native executables. To choose another executable, set `BLOODCAST_CODEX_PATH` or `BLOODCAST_CLAUDE_PATH` to its absolute path in Bloodcast’s environment. Restart Bloodcast after changing environment variables.
 
@@ -123,6 +129,8 @@ Open **Store** to search Raycast's catalog. Return shows the details, and Return
 Your search text goes to Raycast. If their catalog is down, you can still use what you've installed and the 20 [bundled extensions](../bridge/STORE.md).
 
 To run one from source, open **Manage Extensions → Open Extensions Folder**, copy its folder in and run **Reload Extensions**. Install its dependencies yourself first. [examples/symbols](../examples/symbols) is a small one to try.
+
+Some extensions, such as Linear, ask you to sign in. On a Mac your browser opens, and Bloodcast keeps the sign-in in your Keychain. To log out, use `⌘K` → **Configure Extension** → `⌘K` → **Log Out**. On Linux and Windows most of these sign-ins don't work yet.
 
 Change an extension's settings with `⌘K` → **Configure Extension**. They're stored as plain text in `~/.bloodcast/storage`. The [bridge notes](../bridge/README.md) list what works and what doesn't.
 

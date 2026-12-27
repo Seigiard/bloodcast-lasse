@@ -143,10 +143,10 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 
 - (void)filterPages {
     NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome",
-                       @"appearance theme light dark translucent background glass transparency",
+                       @"appearance theme light dark translucent background glass transparency compact mode size window",
                        @"clipboard history privacy encrypted storage copy paste",
                        @"extensions raycast store manage install folder plugins",
-                       @"ask ai default provider apple intelligence ollama codex cli claude code openai anthropic model terminal gpt opus sonnet haiku fable"];
+                       @"ask ai default provider apple intelligence ollama codex cli claude code openai anthropic model terminal gpt opus sonnet haiku fable reasoning effort thinking"];
     NSMutableArray *results = [NSMutableArray new];
     NSString *query = [_search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSArray *words = [query componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
@@ -230,8 +230,9 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     }
     if (sender.tag == 18) _glass = on;
     if (sender.tag == 39) _extensions = on;
+    if (sender.tag == 46) _flags = (_flags & ~(1u << 20)) | (on ? 1u << 20 : 0);
     emit((uint32_t)sender.tag | (on ? 256 : 0));
-    if (sender.tag != 18) [self showPage];
+    if (sender.tag != 18 && sender.tag != 46) [self showPage];
 }
 
 - (void)chooseLook:(LookChoice *)sender {
@@ -301,7 +302,9 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     return @[
         picker,
         group(@[row(@"Translucent background", reduced ? @"Reduce Transparency is on in System Settings." :
-                   @"Show the desktop through the launcher.", glass)])
+                   @"Show the desktop through the launcher.", glass),
+                row(@"Compact mode", @"Show only the search bar until you type or press ↓.",
+                    [self toggle:@"Compact mode" code:46 value:(_flags & (1u << 20)) != 0])])
     ];
 }
 
@@ -402,6 +405,25 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     [app.events addObject:@[@(sender.tag), model]];
 }
 
+- (NSPopUpButton *)effortPicker:(NSString *)name code:(NSInteger)code shift:(NSInteger)shift {
+    NSPopUpButton *picker = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    picker.tag = code;
+    picker.target = self;
+    picker.action = @selector(effortChanged:);
+    picker.accessibilityLabel = name;
+    [picker.widthAnchor constraintEqualToConstant:192].active = YES;
+    [picker addItemsWithTitles:@[@"Automatic", @"Low", @"Medium", @"High", @"Extra High", @"Max"]];
+    [picker selectItemAtIndex:(_flags >> shift) & 7];
+    return picker;
+}
+
+- (void)effortChanged:(NSPopUpButton *)sender {
+    uint32_t effort = (uint32_t)sender.indexOfSelectedItem;
+    NSInteger shift = sender.tag == 44 ? 14 : 17;
+    _flags = (_flags & ~(7u << shift)) | (effort << shift);
+    emit((uint32_t)sender.tag | (effort << 8));
+}
+
 - (NSArray<NSView *> *)aiPage {
     NSPopUpButton *provider = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [provider addItemsWithTitles:@[@"Apple Intelligence", @"Ollama", @"Codex CLI", @"Claude Code", @"OpenAI", @"Anthropic"]];
@@ -416,11 +438,15 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
             row(@"Default provider", @"Press Tab in the launcher to ask this provider.", provider),
             row(@"Ask a question", nil, [self button:@"Open Ask AI…" destination:AskQuestion])
         ]),
-        section(@"Command Line Models", @[
-            row(@"Codex CLI", _flags & 4096 ? @"Installed · Sign in with codex login." : @"Install Codex CLI, then reopen Settings.", codex),
-            row(@"Claude Code", _flags & 8192 ? @"Installed · Sign in with claude auth login." : @"Install Claude Code, then reopen Settings.", claude)
+        section(@"Codex CLI", @[
+            row(@"Model", _flags & 4096 ? @"Installed · Sign in with codex login." : @"Install Codex CLI, then reopen Settings.", codex),
+            row(@"Reasoning effort", nil, [self effortPicker:@"Codex CLI reasoning effort" code:44 shift:14])
         ]),
-        settingText(@"Automatic uses your environment override or the tool’s default model. These tools may send questions to a remote model. Bloodcast asks for confirmation first. Usage charges may apply.", 12, NSFontWeightRegular, NSColor.secondaryLabelColor)
+        section(@"Claude Code", @[
+            row(@"Model", _flags & 8192 ? @"Installed · Sign in with claude auth login." : @"Install Claude Code, then reopen Settings.", claude),
+            row(@"Reasoning effort", nil, [self effortPicker:@"Claude Code reasoning effort" code:45 shift:17])
+        ]),
+        settingText(@"Automatic uses your environment override or the tool’s default. Higher effort takes longer and uses more of your plan. These tools may send questions to a remote model. Bloodcast asks for confirmation first. Usage charges may apply.", 12, NSFontWeightRegular, NSColor.secondaryLabelColor)
     ];
 }
 

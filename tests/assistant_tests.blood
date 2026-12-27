@@ -91,6 +91,36 @@ test "the CLI models are independent, persistent and override environment defaul
     }
 }
 
+test "the CLI effort levels are independent, persistent and optional" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        let s = State { home: "/home", data: "/data", assets: ".", query: "question" }
+        for provider in ["codex", "claude"] {
+            let job = cli_job(s, provider, "/bin/tool")
+            assert !job.argv.contains("--effort") && job.seconds == 120
+        }
+        select_model(mut s, 42, "test-codex")
+        select_effort(mut s, 44, 5)
+        select_effort(mut s, 45, 1)
+        assert s.save
+        s.settings = std.json.decode<Settings>(std.json.encode(s.settings))?
+        assert s.settings.codex_effort == "max" && s.settings.claude_effort == "low"
+        assert ((ai_settings_flags(s) >> 14) & 7) == 5 && ((ai_settings_flags(s) >> 17) & 7) == 1
+        let codex = cli_job(s, "codex", "/bin/codex")
+        let claude = cli_job(s, "claude", "/bin/claude")
+        assert codex.argv[codex.argv.len() - 3] == "--effort" && codex.argv[codex.argv.len() - 2] == "max"
+        assert codex.argv[codex.argv.len() - 1] == "-" && codex.argv.contains("test-codex") && codex.seconds == 600
+        assert claude.argv[claude.argv.len() - 2] == "--effort" && claude.argv[claude.argv.len() - 1] == "low"
+        assert claude.seconds == 120
+        s.save = false
+        select_effort(mut s, 44, 6)
+        assert !s.save && s.settings.codex_effort == "max"
+        select_effort(mut s, 44, 0)
+        assert s.save && !cli_job(s, "codex", "/bin/codex").argv.contains("--effort")
+        s.settings.claude_effort = "--other-flag"
+        assert !cli_job(s, "claude", "/bin/claude").argv.contains("--effort")
+    }
+}
+
 test "model menus preserve custom choices and filter the local Codex catalog" {
     provide { std.sys.Env.Test, std.sys.MemFs } {
         std.sys.Env.Test.set("CODEX_HOME", "/custom")

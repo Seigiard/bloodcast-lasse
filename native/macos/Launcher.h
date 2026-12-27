@@ -4,7 +4,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <ImageIO/ImageIO.h>
 
-static const CGFloat panelWidth = 750, panelHeight = 475, panelRadius = 26;
+static const CGFloat panelWidth = 750, panelHeight = 475, compactHeight = 52, panelRadius = 26;
 static const CGFloat cardHeight = 107, cardInset = 16, cardGap = 6;
 static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMargin = 8;
 
@@ -77,7 +77,7 @@ static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMa
 @property NSMutableArray<NSNumber *> *positions;
 @property NSCache *icons;
 @property NSMenu *menu;
-@property BOOL updating, glass, shown;
+@property BOOL updating, glass, shown, compact;
 @property uint32_t depth;
 @property BOOL updates;
 @property NSString *availableVersion;
@@ -95,6 +95,13 @@ static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMa
 API_AVAILABLE(macos(26.0))
 @interface GlassMenu : NSPanel
 - (void)present:(NSMenu *)menu from:(NSButton *)anchor;
+@end
+
+@interface MarkdownView : NSTextView
+@property(copy) void (^resized)(void);
++ (instancetype)viewWithWidth:(CGFloat)width;
+- (void)show:(NSArray *)nodes;
+- (CGFloat)contentHeight;
 @end
 
 extern Controller *app;
@@ -120,3 +127,30 @@ void showUpdateBadge(void);
 BOOL startUpdater(void);
 uint32_t bc_update(void);
 void dissolve(NSView *view, CGFloat band);
+NSScreen *pointerScreen(void);
+void placeToast(void);
+
+NSColor *viewColor(id value);
+BOOL isSymbol(NSDictionary *source);
+void loadPicture(NSDictionary *source, CGFloat side, void (^done)(NSImage *));
+NSImage *tinted(NSImage *image, NSColor *color);
+NSImageView *pictureView(NSDictionary *source, NSRect frame, NSColor *plain);
+void openLink(id link);
+
+BOOL extensionIs(NSString *kind);
+NSArray<NSDictionary *> *extensionActions(void);
+NSDictionary *extensionChoice(NSUInteger index);
+void describeAction(NSMenuItem *item, NSDictionary *action);
+void describeImage(NSMenuItem *item, NSDictionary *image, NSColor *tint);
+BOOL extensionShortcut(NSEvent *event);
+BOOL scrollExtension(NSEvent *event);
+NSView *extensionRow(NSUInteger index, CGFloat width);
+NSString *sectionSubtitle(NSString *title);
+void prepareExtension(void);
+void selectExtension(NSUInteger index);
+void layoutExtension(NSUInteger selected, BOOL waiting);
+
+NSView *extensionForm(void);
+void showForm(NSArray *fields);
+BOOL formVisible(void);
+void focusInput(void);

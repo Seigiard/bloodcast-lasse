@@ -1,6 +1,7 @@
 const { createElement: h } = require("react");
 const { preferenceData } = require("./state.cjs");
 const { sensitive } = require("./forms.cjs");
+const { revoke, tokenStore } = require("./tokens.cjs");
 
 function configure(context, api) {
   const { Form, ActionPanel, Action, useNavigation } = api;
@@ -18,9 +19,21 @@ function configure(context, api) {
       await api.showHUD("Preferences saved");
       pop();
     }
-    if (!fields.length) return h(api.Detail, { markdown: "No preferences for this command." });
-    const action = editable.length && h(ActionPanel, null,
-      h(Action.SubmitForm, { title: "Save Preferences", onSubmit: submit }));
+    const tokens = tokenStore(context.remember ? context.folder : undefined);
+    const logouts = tokens.entries().map(([id, token]) => h(Action, {
+      key: id, title: `Log Out of ${token.providerName ?? id}`, icon: "raycast://icons/Logout", style: Action.Style.Destructive,
+      async onAction() {
+        tokens.delete(id);
+        revoke(token).catch(() => {});
+        await api.showHUD(`Logged out of ${token.providerName ?? id}`);
+        pop();
+      },
+    }));
+    if (!fields.length) {
+      return h(api.Detail, { markdown: "No preferences for this command.", actions: logouts.length && h(ActionPanel, null, logouts) });
+    }
+    const action = (editable.length || logouts.length) && h(ActionPanel, null,
+      editable.length ? h(Action.SubmitForm, { title: "Save Preferences", onSubmit: submit }) : null, logouts);
     const rows = editable.map((field) => {
       const { id, title, name, type, scope, placeholder, description, label, value, required } = field;
       const control = controls[type ?? "textfield"];

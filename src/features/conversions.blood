@@ -92,10 +92,10 @@ priv fn rates_job() -> Job {
 priv fn finish_rates(mut s: State, xml: str) needs { std.sys.Fs } {
     s.rates_busy = false
     s.changed = true
-    s.notice = "Update failed. Previous rates retained."
+    toast(mut s, .Failure, "Update failed. Previous rates retained.")
     let .Some(rates) = read_feed(xml) else { return }
     std.sys.Fs.write_atomic(std.path.join(s.data, "rates.json"), std.json.encode(RateSheet { date: rates.date.clone(), quotes: rates.quotes.clone() })) catch { std.sys.IoError { .. } => return }
-    s.notice = "ECB reference rates · ${rates.date}"
+    toast(mut s, .Success, "ECB reference rates · ${rates.date}")
     s.rates = rates
     if s.page == .Home || s.page == .Calculator { refresh(mut s) }
 }

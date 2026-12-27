@@ -11,6 +11,12 @@ Package {
                 "native/macos/Controls.m",
                 "native/macos/Rendering.m",
                 "native/macos/GlassMenu.m",
+                "native/macos/Toast.m",
+                "native/macos/SignIn.m",
+                "native/macos/Pictures.m",
+                "native/macos/Markdown.m",
+                "native/macos/Extension.m",
+                "native/macos/Form.m",
                 "native/macos/Dialogs.m",
                 "native/macos/Settings.m",
                 "native/macos/Onboarding.m",
@@ -20,7 +26,7 @@ Package {
                 "native/macos/EmojiGrid.m"
             ]
             c_flags: ["-fobjc-arc", "-std=c23"]
-            frameworks: ["AppKit", "Carbon", "QuartzCore", "CoreGraphics", "CoreServices", "ApplicationServices", "ImageIO", "NaturalLanguage"]
+            frameworks: ["AppKit", "Carbon", "QuartzCore", "CoreGraphics", "CoreServices", "ApplicationServices", "ImageIO", "NaturalLanguage", "AuthenticationServices"]
         }
         linux: Link {
             c_sources: ["native/linux/gtk.c"]

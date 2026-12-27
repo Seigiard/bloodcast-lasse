@@ -76,7 +76,7 @@ priv fn event_loop(mut s: State)
         if s.save {
             s.save = false
             std.sys.Fs.write_atomic(std.path.join(s.data, "settings.json"), std.json.encode(s.settings)) catch {
-                std.sys.IoError { .. } => s.notice = "Couldn’t save settings"
+                std.sys.IoError { .. } => toast(mut s, .Failure, "Couldn’t save settings")
             }
         }
         if s.settings.history && s.vault_pending != "vault-load" && std.sys.Clock.now() >= clipboard_at {
@@ -96,7 +96,7 @@ priv fn event_loop(mut s: State)
                         .Some(worker) => { search = .Some(move worker); s.file_active = true }
                         .None => {
                             search = .None
-                            s.notice = "Couldn’t search subfolders"
+                            s.status = "Couldn’t search subfolders"
                             s.changed = true
                         }
                     }
@@ -127,7 +127,7 @@ priv fn event_loop(mut s: State)
         }
         indexer = advance(mut s, move indexer, mut indexing, mut index_buffer, 3)
         for change in s.app_key_changes {
-            if !apply_hotkey(change) { s.notice = "Shortcut unavailable: ${change.hotkey}" }
+            if !apply_hotkey(change) { toast(mut s, .Failure, "Shortcut unavailable: ${change.hotkey}") }
         }
         s.app_key_changes.clear()
         match move system {
@@ -198,6 +198,11 @@ priv fn event_loop(mut s: State)
             }
         }
         if !was_auth && s.auth && s.visible { Native.show(0); s.visible = false }
+        if !s.auth_url.is_empty() {
+            Native.sign_in(s.auth_url, s.auth_scheme)
+            s.auth_url = ""
+        }
+        if was_auth && !s.auth { Native.sign_in("", "") }
         if was_auth && !s.auth && !s.visible && s.window == .Panel { show_panel(mut s) }
         if s.binding_cleanup {
             s.binding_cleanup = false
@@ -209,11 +214,19 @@ priv fn event_loop(mut s: State)
         }
         if !s.paste_pending.is_empty() {
             if (s.capabilities & 16) != 0 && Native.paste(s.paste_pending) == 1 { s.hide = true }
-            else if Native.copy(s.paste_pending) == 1 { s.notice = "Paste unavailable. Copied instead." }
-            else { s.notice = "Couldn’t paste or copy" }
+            else if Native.copy(s.paste_pending) == 1 { toast(mut s, .Info, "Paste unavailable. Copied instead.") }
+            else { toast(mut s, .Failure, "Couldn’t paste or copy") }
             s.paste_pending = ""
         }
         if s.changed && s.visible { s.changed = false; render(s) }
+        if s.view.detail_ready { s.view.detail_ready = false; Native.detail(s.view.detail) }
+        present_toast(mut s)
+        let asked = s.question.clone()
+        if asked is .Some(question) {
+            s.question = .None
+            let accepted = Native.confirm(question.title, question.message, question.verb, flag(question.destructive)) == 1
+            s.outbox.push("{\"op\":\"confirm\",\"accepted\":$accepted}")
+        }
     }
     match move search {
         .None => {}
@@ -286,6 +299,6 @@ priv fn host_error(mut s: State) {
     s.vault_pending = ""
     s.vault_ready = false
     if s.page == .Plugin || (s.page == .Ask && !s.ask_direct) { navigate(mut s, .Home) }
-    s.notice = if std.os.target() is .MacOs { "Extension support stopped. Try again." } else { "Install Bun 1.5 or newer and try again." }
+    toast(mut s, .Failure, if std.os.target() is .MacOs { "Extension support stopped. Try again." } else { "Install Bun 1.5 or newer and try again." })
     s.changed = true
 }

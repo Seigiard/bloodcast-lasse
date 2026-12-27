@@ -132,7 +132,7 @@ static const NSInteger perRow = 8;
 - (void)press:(NSEvent *)event code:(uint32_t)code {
     NSInteger index = [self indexAt:[self convertPoint:event.locationInWindow fromView:nil]];
     if (index >= 0) emit(code | ((uint32_t)index << 8));
-    [app.window makeFirstResponder:app.field];
+    focusInput();
 }
 - (void)mouseDown:(NSEvent *)event { [self press:event code:event.clickCount > 1 ? 12 : 14]; }
 - (void)rightMouseDown:(NSEvent *)event { [self press:event code:15]; }

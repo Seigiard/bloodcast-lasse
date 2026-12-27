@@ -36,8 +36,8 @@ priv fn run() -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process, st
     read_shortcuts(mut s)
     refresh(mut s)
     restore_keys(mut s)
-    if (flags & 8) != 0 { s.notice = "Shortcut: Ctrl + Alt + Space" }
-    if !s.hotkey { s.notice = "No global shortcut" }
+    if (flags & 8) != 0 { toast(mut s, .Info, "Shortcut: Ctrl + Alt + Space") }
+    if !s.hotkey { toast(mut s, .Info, "No global shortcut") }
     std.sys.Process.ignore_sigpipe()
     event_loop(mut s)
     0

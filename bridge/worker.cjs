@@ -31,20 +31,49 @@ async function compile(entry, built) {
 
 async function load(entry, api, built) {
   const local = createRequire(entry);
-  function resolve(id) {
-    if (id === "@raycast/api") return api;
-    if (id === "react") return require("react");
-    if (id === "react/jsx-runtime") return require("react/jsx-runtime");
-    if (id === "react/jsx-dev-runtime") return require("react/jsx-dev-runtime");
-    if (id === "react/compiler-runtime") return require("react/compiler-runtime");
-    return local(id);
-  }
+  const provided = {
+    "@raycast/api": api, react: require("react"), "react/jsx-runtime": require("react/jsx-runtime"),
+    "react/jsx-dev-runtime": require("react/jsx-dev-runtime"), "react/compiler-runtime": require("react/compiler-runtime"),
+  };
+  // Packages an extension ships in node_modules ask for these too.
+  Bun.plugin({
+    name: "raycast",
+    setup(build) {
+      for (const [id, value] of Object.entries(provided)) {
+        build.module(id, () => ({ loader: "object", exports: { ...value, default: value } }));
+      }
+    },
+  });
+  const resolve = (id) => Object.hasOwn(provided, id) ? provided[id] : local(id);
   resolve.resolve = local.resolve;
   const source = await compile(entry, built);
   const mod = { exports: {} };
   source(resolve, mod, mod.exports, entry, path.dirname(entry));
   return mod.exports.default ?? mod.exports;
 }
+
+const shortcuts = Object.fromEntries(Object.entries({
+  Copy: "cmd shift c", CopyDeeplink: "cmd shift c", CopyName: "cmd shift .", CopyPath: "cmd shift ,", Save: "cmd s",
+  Duplicate: "cmd d", Edit: "cmd e", MoveDown: "cmd shift arrowDown", MoveUp: "cmd shift arrowUp", New: "cmd n",
+  Open: "cmd o", OpenWith: "cmd shift o", Pin: "cmd shift p", Refresh: "cmd r", Remove: "ctrl x",
+  RemoveAll: "ctrl shift x", ToggleQuickLook: "cmd y",
+}).map(([name, keys]) => {
+  const modifiers = keys.split(" ");
+  return [name, { key: modifiers.pop(), modifiers }];
+}));
+
+const missing = (message) => async () => { throw new Error(message); };
+const unsupported = {
+  getSelectedText: missing("Unable to get selected text."),
+  getSelectedFinderItems: missing("Unable to get selected Finder items."),
+  getFrontmostApplication: missing("Unable to get the frontmost application."),
+  getDefaultApplication: missing("Unable to get the default application."),
+  launchCommand: missing("Launching other commands isn’t supported."),
+  getApplications: async () => [],
+  updateCommandMetadata: async () => {},
+  captureException() {},
+  AI: { ask: missing("Raycast AI isn’t available."), Model: {}, Creativity: {} },
+};
 
 function fail(error = "Extension command failed.") {
   process.send({ error, done: true });
@@ -63,44 +92,69 @@ async function start(context) {
   const environment = {
     assetsPath: assets, supportPath: state, commandName: command.name,
     extensionName: manifest.name ?? context.folder, commandMode: command.mode,
-    isDevelopment: false, theme: "dark", launchType: "userInitiated",
+    isDevelopment: false, theme: context.light ? "light" : "dark", appearance: context.light ? "light" : "dark", launchType: "userInitiated",
     canAccess: () => false, raycastVersion: "0.0.0",
   };
   const props = { arguments: args, launchType: environment.launchType };
+  let answer;
+  let returned;
+  process.on("message", ({ op, accepted, url }) => {
+    if (op === "confirm") answer?.(accepted === true);
+    if (op === "auth") returned?.(url);
+  });
+  function signIn(url, scheme) {
+    returned?.("");
+    return new Promise((resolve) => {
+      returned = resolve;
+      process.send({ topic: "auth", text: url, style: scheme });
+    });
+  }
   let message = "";
-  const notify = (text) => {
-    if (views) views.notify(text);
-    else message = text;
+  let style;
+  let live;
+  const notify = (text, kind) => {
+    if (views) return views.notify(text, kind);
+    message = text;
+    style = kind;
+    clearTimeout(live);
+    live = setTimeout(() => process.send({ topic: "toast", message, style }), 100);
   };
   class Toast {
     static Style = { Success: "SUCCESS", Failure: "FAILURE", Animated: "ANIMATED" };
     constructor(options) { Object.assign(this, options); }
     async show() {
       this.visible = true;
-      notify([this.title, this.message].filter(Boolean).join(": "));
+      notify([this.title, this.message].filter(Boolean).join(": "), String(this.style ?? "success").toLowerCase());
     }
     async hide() {
       this.visible = false;
-      notify("");
+      notify("", "hidden");
     }
+    set style(value) { this._style = value; if (this.visible) this.show(); }
+    get style() { return this._style; }
     set title(value) { this._title = value; if (this.visible) this.show(); }
     get title() { return this._title; }
     set message(value) { this._message = value; if (this.visible) this.show(); }
     get message() { return this._message; }
   }
   const api = {
+    ...unsupported,
     ...storage,
     ...native,
-    OAuth: require("./oauth.cjs")(native.open, (active) => process.send({ topic: active ? "auth-open" : "auth-close" })),
+    OAuth: require("./oauth.cjs")(native.open, (active) => process.send({ topic: active ? "auth-open" : "auth-close" }), {
+      account: context.remember ? context.folder : undefined,
+      signIn: process.platform === "darwin" && context.remember ? signIn : undefined,
+    }),
     copyTextToClipboard: native.Clipboard.copy,
     pasteText: native.Clipboard.paste,
     readTextFromClipboard: native.Clipboard.readText,
     clearClipboard: native.Clipboard.clear,
     environment,
     Icon: new Proxy({}, { get: (_, key) => `raycast://icons/${String(key)}` }),
-    Color: new Proxy({}, { get: (_, key) => String(key) }),
+    Color: Object.fromEntries(["Blue", "Green", "Magenta", "Orange", "Purple", "Red", "Yellow", "PrimaryText", "SecondaryText"]
+      .map((name) => [name, `raycast-${name.replace(/(?<=.)[A-Z]/g, "-$&").toLowerCase()}`])),
     Image: { Mask: { Circle: "circle", RoundedRectangle: "roundedRectangle" } },
-    Keyboard: { Shortcut: { Common: {} } },
+    Keyboard: { Shortcut: { Common: shortcuts } },
     Alert: { ActionStyle: { Default: "default", Cancel: "cancel", Destructive: "destructive" } },
     LaunchType: { UserInitiated: environment.launchType, Background: "background" },
     showHUD: async (title) => notify(String(title)),
@@ -112,7 +166,15 @@ async function start(context) {
     },
     closeMainWindow: async () => {},
     popToRoot: async () => {},
-    confirmAlert: async () => false,
+    async confirmAlert({ title, message = "", primaryAction, dismissAction }) {
+      process.send({
+        topic: "confirm", title: String(title), message: String(message),
+        text: primaryAction?.title ?? "Confirm", style: primaryAction?.style,
+      });
+      const accepted = await new Promise((resolve) => { answer = resolve; });
+      (accepted ? primaryAction : dismissAction)?.onAction?.();
+      return accepted;
+    },
   };
   const createViews = () => require("./views.cjs")(api, process.send.bind(process), fail);
   let views = command.mode === "view" || context.configure ? createViews() : null;
@@ -135,8 +197,10 @@ async function start(context) {
   }
   if (views) return views.start(Command, props);
   await Command(props);
-  if (!views) process.send({ message, done: true });
+  clearTimeout(live);
+  if (!views) process.send({ message, style: style === "animated" ? undefined : style, done: true });
 }
 
-process.once("message", (context) => start(context).catch(() => fail()));
+process.once("message", (context) => start(context).catch((error) =>
+  fail(/^Authorization (cancelled|declined)/.test(error?.message) ? "Sign-in was cancelled." : undefined)));
 process.on("disconnect", () => process.exit());

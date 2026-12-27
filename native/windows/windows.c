@@ -52,10 +52,14 @@ typedef struct {
 enum { Width = 704, Height = 470, Header = 50, Footer = 34, Split = 296, NoteLimit = 1048576 };
 enum { MaxBindings = 256, RichLimit = 4 * 1024 * 1024, MaxPixels = 16 * 1024 * 1024 };
 enum { DarkMode = 20, CornerPreference = 33, BackdropType = 38, NoBackdrop = 1, Acrylic = 3 };
-static const wchar_t panelClass[] = L"BloodcastLauncher";
+enum { ToastGap = 12, ToastText = 420, ToastFailure = 2, ToastWorking = 3 };
+static const wchar_t panelClass[] = L"BloodcastLauncher", toastClass[] = L"BloodcastToast";
 static struct {
     HWND window, query, back, filter, list, detail, status, primary, actions, heading, metadata, previous;
-    HWND dialog, note, hintLabel, picture, grid, brand;
+    HWND dialog, note, hintLabel, picture, grid, brand, toast;
+    wchar_t *toastText;
+    uint32_t toastTone;
+    int toastStep;
     HIMAGELIST gridImages;
     UINT editorKind;
     int columns, cellWidth;
@@ -78,7 +82,7 @@ static struct {
     HBRUSH paper;
     COLORREF bg, ink, muted, hint, selection, quiet;
     int dpi, top;
-    BOOL visible, changing, hotkey, supportsGlass, requestedGlass, glass, com;
+    BOOL visible, compact, changing, hotkey, supportsGlass, requestedGlass, glass, com;
     wchar_t *cue;
     Event *first, *last;
     Row *rows;
@@ -89,6 +93,10 @@ static struct {
 
 static int px(int value) {
     return MulDiv(value, ui.dpi, 96);
+}
+
+static int panelHeight(void) {
+    return ui.compact ? Header : Height;
 }
 
 static wchar_t *wide(const uint8_t *s, size_t len) {
@@ -592,6 +600,105 @@ static void drawSkeleton(HDC dc) {
     }
 }
 
+static LRESULT CALLBACK toastProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
+    if (msg == WM_TIMER && w == 1) {
+        KillTimer(window, 1);
+        ShowWindow(window, SW_HIDE);
+        return 0;
+    }
+    if (msg == WM_TIMER) {
+        ui.toastStep = (ui.toastStep + 1) % 12;
+        InvalidateRect(window, NULL, FALSE);
+        return 0;
+    }
+    if (msg == WM_ERASEBKGND) return TRUE;
+    if (msg != WM_PAINT) return DefWindowProcW(window, msg, w, l);
+    PAINTSTRUCT paint;
+    RECT r;
+    GetClientRect(window, &r);
+    HDC target = BeginPaint(window, &paint), dc;
+    HPAINTBUFFER buffer = BeginBufferedPaint(target, &r, BPBF_COMPATIBLEBITMAP, NULL, &dc);
+    if (!buffer) dc = target;
+    int saved = SaveDC(dc);
+    FillRect(dc, &r, ui.paper);
+    SetBkMode(dc, TRANSPARENT);
+    r.left += px(16);
+    if (ui.toastTone) {
+        int n = px(16), y = (r.bottom - n) / 2;
+        RECT mark = {px(13), y, px(13) + n, y + n};
+        if (ui.toastTone == ToastWorking) {
+            for (int i = 0; i < 3; ++i) {
+                int x = mark.left + i * px(6), top = r.bottom / 2 - px(2);
+                rounded(dc, (RECT){x, top, x + px(4), top + px(4)}, ui.toastStep / 4 == i ? ui.ink : ui.selection, 2);
+            }
+        } else {
+            BOOL failed = ui.toastTone == ToastFailure;
+            rounded(dc, mark, failed ? RGB(217, 66, 60) : RGB(47, 158, 85), 8);
+            label(dc, mark, ui.key, RGB(255, 255, 255), failed ? L"✕" : L"✓", DT_CENTER);
+        }
+        r.left = px(36);
+    }
+    r.right -= px(16);
+    SelectObject(dc, ui.title);
+    SetTextColor(dc, ui.ink);
+    RECT text = r;
+    DrawTextW(dc, ui.toastText, -1, &text, DT_CALCRECT | DT_NOPREFIX | DT_WORDBREAK);
+    int inset = max(px(9), (r.bottom - (text.bottom - text.top)) / 2);
+    InflateRect(&r, 0, -inset);
+    DrawTextW(dc, ui.toastText, -1, &r, DT_NOPREFIX | DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL);
+    RestoreDC(dc, saved);
+    if (buffer) EndBufferedPaint(buffer, TRUE);
+    EndPaint(window, &paint);
+    return 0;
+}
+
+static void placeToast(int width, int height) {
+    RECT panel;
+    POINT point;
+    GetWindowRect(ui.window, &panel);
+    GetCursorPos(&point);
+    MONITORINFO monitor = {.cbSize = sizeof monitor};
+    GetMonitorInfoW(ui.visible ? MonitorFromWindow(ui.window, MONITOR_DEFAULTTOPRIMARY) :
+                                 MonitorFromPoint(point, MONITOR_DEFAULTTOPRIMARY), &monitor);
+    RECT area = monitor.rcWork;
+    int x = (area.left + area.right - width) / 2, y = area.bottom - height - px(48);
+    if (ui.visible) {
+        x = (panel.left + panel.right - width) / 2;
+        y = min(panel.bottom + px(ToastGap), area.bottom - height - px(ToastGap));
+    }
+    SetWindowPos(ui.toast, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE);
+}
+
+static void moveToast(void) {
+    RECT r;
+    if (ui.toast && IsWindowVisible(ui.toast) && GetWindowRect(ui.toast, &r)) placeToast(r.right - r.left, r.bottom - r.top);
+}
+
+void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
+    if (!ui.toast) return;
+    KillTimer(ui.toast, 1);
+    KillTimer(ui.toast, 2);
+    wchar_t *message = len ? wide(text, len) : NULL;
+    if (!message) {
+        ShowWindow(ui.toast, SW_HIDE);
+        return;
+    }
+    for (wchar_t *c = message; *c; ++c) if (*c == L'\n' || *c == L'\r') *c = L' ';
+    free(ui.toastText);
+    ui.toastText = message;
+    ui.toastTone = tone;
+    HDC dc = GetDC(ui.toast);
+    int width = measure(dc, ui.title, message) + px(2);
+    ReleaseDC(ui.toast, dc);
+    BOOL wraps = width > px(ToastText);
+    placeToast(min(width, px(ToastText)) + px(tone ? 52 : 32), px(wraps ? 52 : 36));
+    SetWindowTextW(ui.toast, message);
+    ShowWindow(ui.toast, SW_SHOWNOACTIVATE);
+    InvalidateRect(ui.toast, NULL, FALSE);
+    if (tone == ToastWorking) SetTimer(ui.toast, 2, 80, NULL);
+    else SetTimer(ui.toast, 1, tone == ToastFailure ? 5000 : 2500, NULL);
+}
+
 static LRESULT CALLBACK panelProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
     case WM_NOTIFY:
@@ -692,7 +799,7 @@ static void theme(BOOL light) {
 
 static BOOL backdrop(BOOL enable) {
     int type = enable ? Acrylic : NoBackdrop;
-    MARGINS margins = {.cyBottomHeight = enable ? px(Height) - px(Header) : 0};
+    MARGINS margins = {.cyBottomHeight = enable ? px(panelHeight()) - px(Header) : 0};
     return DwmSetWindowAttribute(ui.window, BackdropType, &type, sizeof type) == S_OK &&
            DwmExtendFrameIntoClientArea(ui.window, &margins) == S_OK;
 }
@@ -724,11 +831,14 @@ void bc_close(void) {
     ui.visible = FALSE;
     clearThumbnail();
     if (ui.dialog) DestroyWindow(ui.dialog);
+    if (ui.toast) DestroyWindow(ui.toast);
+    free(ui.toastText);
     if (ui.richEdit) FreeLibrary(ui.richEdit);
     if (ui.window) DestroyWindow(ui.window);
     if (ui.gridImages) ImageList_Destroy(ui.gridImages);
     clearRows();
     UnregisterClassW(panelClass, GetModuleHandleW(NULL));
+    UnregisterClassW(toastClass, GetModuleHandleW(NULL));
     if (ui.menu) DestroyMenu(ui.menu);
     free(ui.cue);
     while (ui.first) {
@@ -768,6 +878,13 @@ uint32_t bc_open(void) {
     ui.window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, panelClass, L"Bloodcast",
                                 WS_POPUP | WS_CLIPCHILDREN, 0, 0, px(Width), px(Height), NULL, NULL, wc.hInstance, NULL);
     if (!ui.window) goto fail;
+    wc.lpfnWndProc = toastProc;
+    wc.lpszClassName = toastClass;
+    if (!RegisterClassW(&wc)) goto fail;
+    ui.toast = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED,
+                               toastClass, L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, wc.hInstance, NULL);
+    if (!ui.toast) goto fail;
+    SetLayeredWindowAttributes(ui.toast, 0, 255, LWA_ALPHA);
     ui.mark = asset(L"bloodcast.png", 20);
     ui.arrow = asset(L"arrow-left.png", 20);
     ui.store = asset(L"store.png", 14);
@@ -775,6 +892,7 @@ uint32_t bc_open(void) {
     int round = 2;
     BOOL noMotion = TRUE;
     DwmSetWindowAttribute(ui.window, CornerPreference, &round, sizeof round);
+    DwmSetWindowAttribute(ui.toast, CornerPreference, &round, sizeof round);
     DwmSetWindowAttribute(ui.window, DWMWA_TRANSITIONS_FORCEDISABLED, &noMotion, sizeof noMotion);
     int material;
     ui.supportsGlass = DwmGetWindowAttribute(ui.window, BackdropType, &material, sizeof material) == S_OK;
@@ -827,6 +945,31 @@ fail:
     return 0;
 }
 
+void bc_sign_in(const uint8_t *url, size_t len, const uint8_t *scheme, size_t scheme_len) {
+    (void)url;
+    (void)len;
+    (void)scheme;
+    (void)scheme_len;
+}
+
+void bc_view(const uint8_t *data, size_t len) {
+    (void)data;
+    (void)len;
+}
+
+void bc_detail(const uint8_t *data, size_t len) {
+    (void)data;
+    (void)len;
+}
+
+void bc_compact(uint32_t on) {
+    if (ui.compact == !!on) return;
+    ui.compact = !!on;
+    if (ui.glass) backdrop(TRUE);
+    SetWindowPos(ui.window, NULL, 0, 0, px(Width), px(panelHeight()), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    moveToast();
+}
+
 void bc_show(uint32_t visible) {
     ui.visible = visible != 0;
     if (!visible) {
@@ -843,7 +986,8 @@ void bc_show(uint32_t visible) {
     RECT r = monitor.rcWork;
     int x = r.left + (r.right - r.left - px(Width)) / 2;
     int y = r.top + max(0, MulDiv(r.bottom - r.top, 38, 100) - px(Height) / 2);
-    SetWindowPos(ui.window, HWND_TOPMOST, x, y, px(Width), px(Height), SWP_SHOWWINDOW);
+    SetWindowPos(ui.window, HWND_TOPMOST, x, y, px(Width), px(panelHeight()), SWP_SHOWWINDOW);
+    moveToast();
     SetForegroundWindow(ui.window);
     SetFocus(ui.query);
 }
@@ -1160,15 +1304,18 @@ static INT_PTR CALLBACK dialogProc(HWND dialog, UINT msg, WPARAM w, LPARAM l) {
     } else if (id == 41 && HIWORD(w) == CBN_SELCHANGE) {
         int index = (int)SendMessageW((HWND)l, CB_GETCURSEL, 0, 0);
         if (index >= 0) emit(41 | ((index + 1) << 8));
+    } else if ((id == 44 || id == 45) && HIWORD(w) == CBN_SELCHANGE) {
+        int index = (int)SendMessageW((HWND)l, CB_GETCURSEL, 0, 0);
+        if (index >= 0) emit(id | (index << 8));
     } else if (HIWORD(w) == BN_CLICKED) {
-        if (id == 17 || id == 18 || id == 39) emit(id | ((IsDlgButtonChecked(dialog, id) == BST_CHECKED) << 8));
+        if (id == 17 || id == 18 || id == 39 || id == 46) emit(id | ((IsDlgButtonChecked(dialog, id) == BST_CHECKED) << 8));
         if (id == 19 || id == 20) emit(id);
     }
     return TRUE;
 }
 
 static HWND setting(int id, const wchar_t *text, DWORD style, int x, int y, int width, int height) {
-    const wchar_t *type = !id ? L"STATIC" : (id == 16 || (id >= 41 && id <= 43)) ? L"COMBOBOX" : L"BUTTON";
+    const wchar_t *type = !id ? L"STATIC" : (id == 16 || (id >= 41 && id <= 45)) ? L"COMBOBOX" : L"BUTTON";
     HWND control = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | (id ? WS_TABSTOP : 0) | style,
                                     px(x), px(y), px(width), px(height), ui.dialog, (HMENU)(INT_PTR)id,
                                     GetModuleHandleW(NULL), NULL);
@@ -1247,20 +1394,33 @@ static void modelControl(int id, const wchar_t *title, int y, const uint8_t *men
     free(value);
 }
 
+static void effortControl(int id, const wchar_t *title, int y, uint32_t index) {
+    const wchar_t *names[] = {L"Automatic", L"Low", L"Medium", L"High", L"Extra High", L"Max"};
+    setting(0, title, SS_CENTERIMAGE, 22, y, 150, 24);
+    HWND combo = setting(id, L"", CBS_DROPDOWNLIST, 176, y + 1, 202, 180);
+    for (size_t i = 0; i < ARRAYSIZE(names); ++i) SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)names[i]);
+    SendMessageW(combo, CB_SETCURSEL, index, 0);
+}
+
 void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags,
                  const uint8_t *codex, size_t clen, const uint8_t *claude, size_t alen) {
     int glassRow = (flags & 4) ? 32 : 0, offset = glassRow + 48;
-    if (!newDialog(L"Bloodcast Settings", 400, 308 + offset, 21)) return;
+    if (!newDialog(L"Bloodcast Settings", 400, 412 + offset, 21)) return;
     preferences(18, light, history, flags, glassRow != 0);
     if (glassRow) CheckDlgButton(ui.dialog, 18, glass ? BST_CHECKED : BST_UNCHECKED);
+    setting(46, L"Compact mode", BS_AUTOCHECKBOX, 22, 109 + offset, 356, 22);
+    CheckDlgButton(ui.dialog, 46, (flags >> 20) & 1 ? BST_CHECKED : BST_UNCHECKED);
+    offset += 32;
     setting(0, L"Ask AI provider", SS_CENTERIMAGE, 22, 109 + offset, 185, 24);
     HWND provider = setting(41, L"", CBS_DROPDOWNLIST, 214, 110 + offset, 164, 170);
     const wchar_t *names[] = {L"Ollama", L"Codex CLI", L"Claude Code", L"OpenAI", L"Anthropic"};
     for (size_t i = 0; i < ARRAYSIZE(names); ++i) SendMessageW(provider, CB_ADDSTRING, 0, (LPARAM)names[i]);
     SendMessageW(provider, CB_SETCURSEL, ((flags >> 9) & 7) - 1, 0);
     modelControl(42, L"Codex CLI model", 145 + offset, codex, clen);
-    modelControl(43, L"Claude Code model", 181 + offset, claude, alen);
-    offset += 108;
+    effortControl(44, L"Codex CLI effort", 181 + offset, (flags >> 14) & 7);
+    modelControl(43, L"Claude Code model", 217 + offset, claude, alen);
+    effortControl(45, L"Claude Code effort", 253 + offset, (flags >> 17) & 7);
+    offset += 180;
     setting(0, L"Keyboard shortcut", 0, 22, 113 + offset, 185, 22);
     setting(0, flags & 8 ? L"Ctrl + Alt + Space" : flags & 2 ? L"Alt + Space" : L"Not registered",
             SS_RIGHT, 214, 113 + offset, 164, 22);
@@ -1502,7 +1662,7 @@ void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t
     }
     SendMessageW(ui.list, WM_SETREDRAW, TRUE, 0);
     SendMessageW(ui.grid, WM_SETREDRAW, TRUE, 0);
-    ShowWindow(ui.list, dlen || grid || ui.loading ? SW_HIDE : SW_SHOWNA);
+    ShowWindow(ui.list, ui.compact || dlen || grid || ui.loading ? SW_HIDE : SW_SHOWNA);
     ShowWindow(ui.grid, grid ? SW_SHOWNA : SW_HIDE);
     if (grid) {
         ListView_Arrange(ui.grid, LVA_DEFAULT);

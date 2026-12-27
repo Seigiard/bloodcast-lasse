@@ -42,7 +42,7 @@ priv fn bridge_command(s: State) -> Vec<str> needs { std.sys.Env, std.sys.Fs, st
 
 priv fn fetch_runtime(mut s: State) {
     s.fetching = true
-    s.notice = "Downloading support files…"
+    toast(mut s, .Working, "Downloading support files…")
     s.changed = true
     request_job(mut s, move Job { kind: "runtime", argv: ["/bin/sh", std.path.join(s.assets, "bridge/runtime.sh"), std.path.join(s.data, "runtime")], seconds: 900 })
 }

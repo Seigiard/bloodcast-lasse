@@ -11,19 +11,21 @@
 #include <unistd.h>
 #endif
 
-enum { WIDTH = 704, HEIGHT = 470, NOTE_LIMIT = 1048576, RICH_LIMIT = 4194304 };
+enum { WIDTH = 704, HEIGHT = 470, COMPACT_HEIGHT = 50, TOAST_GAP = 12, TOAST_CHARS = 60, NOTE_LIMIT = 1048576, RICH_LIMIT = 4194304 };
 
 static GtkWidget *window, *entry, *hint, *back_button, *filter_button, *filter_label;
 static GtkWidget *store_row, *store_mark;
 static GtkWidget *list, *results, *detail, *reader, *status_label, *primary, *action_label, *actions, *menu;
-static GtkWidget *content, *preview_box, *preview_title, *preview_meta, *thumbnail;
+static GtkWidget *content, *footer, *preview_box, *preview_title, *preview_meta, *thumbnail;
 static GtkWidget *grid, *grid_scroll, *skeleton;
 static uint32_t layout;
 static gboolean has_preview;
 static char *paste_target;
 static GtkWidget *settings, *editor, *welcome;
 static GtkCssProvider *style;
-static gboolean registered, updating, scroll_pending, confirming;
+static gboolean registered, updating, scroll_pending, confirming, compact;
+static GtkWidget *toast;
+static guint toast_timer;
 static gboolean clipboard_dirty = TRUE;
 static gulong clipboard_watch;
 static GdkAtom pending_text;
@@ -539,6 +541,14 @@ static const char css[] =
     "button.bc-primary:hover { background:alpha(@theme_fg_color,0.88); }"
     "#panel { background:@surface; }"
     "#panel.rounded { border-radius:20px; }"
+    "#toast { background:transparent; }"
+    "#toast-body { background:@surface; color:@ink; font-size:13px; font-weight:500; padding:9px 16px;"
+    " box-shadow:inset 0 0 0 1px alpha(@ink,0.14); }"
+    "#toast-body.rounded { border-radius:18px; }"
+    "#toast-body .mark { color:white; font-size:10px; font-weight:700; border-radius:8px;"
+    " min-width:16px; min-height:16px; }"
+    "#toast-body .success { background:#2f9e55; }"
+    "#toast-body .failure { background:#d9423c; }"
     "#launcher entry, #launcher button, #launcher row, #launcher list, #launcher viewport,"
     "#launcher scrolledwindow, #launcher textview, #launcher text {"
     " background:transparent; color:@ink; padding:0; margin:0; border:0; box-shadow:none; }"
@@ -951,7 +961,7 @@ uint32_t bc_open(void) {
     gtk_widget_set_name(preview_meta, "preview-meta");
     pack(preview_box, preview_meta, FALSE);
 
-    GtkWidget *footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_widget_set_name(footer, "footer");
     gtk_widget_set_size_request(footer, -1, 34);
     pack(panel, footer, FALSE);
@@ -997,6 +1007,106 @@ uint32_t bc_open(void) {
 #endif
 }
 
+static void place_toast(void) {
+    if (!toast) return;
+    GtkRequisition size;
+    gtk_widget_get_preferred_size(toast, NULL, &size);
+    GdkDisplay *display = gtk_widget_get_display(window);
+    gboolean anchored = gtk_widget_get_visible(window);
+    int x = 0, y = 0;
+    if (anchored) gtk_window_get_position(GTK_WINDOW(window), &x, &y);
+    else gdk_device_get_position(gdk_seat_get_pointer(gdk_display_get_default_seat(display)), NULL, &x, &y);
+    GdkRectangle area;
+    gdk_monitor_get_workarea(gdk_display_get_monitor_at_point(display, x, y), &area);
+    if (anchored) {
+        x += (WIDTH - size.width) / 2;
+        y = MIN(y + (compact ? COMPACT_HEIGHT : HEIGHT) + TOAST_GAP, area.y + area.height - size.height - TOAST_GAP);
+    } else {
+        x = area.x + (area.width - size.width) / 2;
+        y = area.y + area.height - size.height - 48;
+    }
+    gtk_window_move(GTK_WINDOW(toast), x, y);
+}
+
+static gboolean dismiss_toast(gpointer data) {
+    (void)data;
+    toast_timer = 0;
+    g_clear_pointer(&toast, gtk_widget_destroy);
+    return G_SOURCE_REMOVE;
+}
+
+void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
+    g_clear_handle_id(&toast_timer, g_source_remove);
+    dismiss_toast(NULL);
+    if (len && tone == 3) gtk_settings_reset_property(gtk_settings_get_default(), "gtk-enable-animations");
+    else g_object_set(gtk_settings_get_default(), "gtk-enable-animations", FALSE, NULL);
+    if (!len) return;
+    toast = gtk_window_new(GTK_WINDOW_POPUP);
+    gtk_widget_set_name(toast, "toast");
+    gtk_window_set_type_hint(GTK_WINDOW(toast), GDK_WINDOW_TYPE_HINT_NOTIFICATION);
+    gtk_window_set_accept_focus(GTK_WINDOW(toast), FALSE);
+#ifdef GDK_WINDOWING_X11
+    if (!GDK_IS_X11_DISPLAY(gdk_display_get_default()))
+#endif
+        gtk_window_set_transient_for(GTK_WINDOW(toast), GTK_WINDOW(window));
+    GtkWidget *body = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_name(body, "toast-body");
+    GdkVisual *visual = gdk_screen_get_rgba_visual(gdk_screen_get_default());
+    if (visual && gdk_screen_is_composited(gdk_screen_get_default())) {
+        gtk_widget_set_visual(toast, visual);
+        gtk_style_context_add_class(gtk_widget_get_style_context(body), "rounded");
+    }
+    gtk_container_add(GTK_CONTAINER(toast), body);
+    if (tone == 3) {
+        GtkWidget *spinner = gtk_spinner_new();
+        gtk_widget_set_size_request(spinner, 16, 16);
+        gtk_spinner_start(GTK_SPINNER(spinner));
+        pack(body, spinner, FALSE);
+    } else if (tone) {
+        GtkWidget *mark = label(tone == 1 ? "✓" : "✕", "mark");
+        gtk_style_context_add_class(gtk_widget_get_style_context(mark), tone == 1 ? "success" : "failure");
+        gtk_label_set_xalign(GTK_LABEL(mark), 0.5);
+        gtk_widget_set_valign(mark, GTK_ALIGN_CENTER);
+        pack(body, mark, FALSE);
+    }
+    g_autofree char *message = string(text, len);
+    GtkWidget *line = label(g_strdelimit(message, "\n", ' '), "message");
+    gtk_label_set_single_line_mode(GTK_LABEL(line), FALSE);
+    gtk_label_set_line_wrap(GTK_LABEL(line), TRUE);
+    gtk_label_set_lines(GTK_LABEL(line), 2);
+    gtk_label_set_max_width_chars(GTK_LABEL(line), TOAST_CHARS);
+    pack(body, line, FALSE);
+    gtk_widget_show_all(body);
+    int width;
+    gtk_widget_get_preferred_width(line, NULL, &width);
+    gtk_widget_set_size_request(line, width, -1);
+    place_toast();
+    gtk_widget_show(toast);
+    cairo_region_t *none = cairo_region_create();
+    gtk_widget_input_shape_combine_region(toast, none);
+    cairo_region_destroy(none);
+    if (tone != 3) toast_timer = g_timeout_add(tone == 2 ? 5000 : 2500, dismiss_toast, NULL);
+}
+
+void bc_compact(uint32_t on) { compact = on != 0; }
+
+void bc_sign_in(const uint8_t *url, size_t len, const uint8_t *scheme, size_t scheme_len) {
+    (void)url;
+    (void)len;
+    (void)scheme;
+    (void)scheme_len;
+}
+
+void bc_view(const uint8_t *data, size_t len) {
+    (void)data;
+    (void)len;
+}
+
+void bc_detail(const uint8_t *data, size_t len) {
+    (void)data;
+    (void)len;
+}
+
 void bc_show(uint32_t visible) {
     if (!visible) {
         if (menu) gtk_widget_destroy(menu);
@@ -1025,6 +1135,7 @@ void bc_show(uint32_t visible) {
     gtk_window_move(GTK_WINDOW(window), area.x + MAX(0, (area.width - WIDTH) / 2),
                     area.y + MAX(0, area.height * 38 / 100 - HEIGHT / 2));
     gtk_window_present(GTK_WINDOW(window));
+    place_toast();
     gtk_entry_grab_focus_without_selecting(GTK_ENTRY(entry));
 }
 
@@ -1240,6 +1351,13 @@ void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t
     set_text(action_label, action, alen);
     gtk_widget_set_visible(primary, alen != 0);
     gtk_widget_set_visible(actions, alen != 0);
+    if (gtk_widget_get_visible(content) == compact) {
+        gtk_widget_set_visible(content, !compact);
+        gtk_widget_set_visible(footer, !compact);
+        gtk_window_set_default_size(GTK_WINDOW(window), WIDTH, compact ? COMPACT_HEIGHT : HEIGHT);
+        gtk_window_resize(GTK_WINDOW(window), WIDTH, compact ? COMPACT_HEIGHT : HEIGHT);
+        place_toast();
+    }
     gboolean split = has_preview && !dlen && gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), 0);
     gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(list), layout != 2);
     gtk_box_set_child_packing(GTK_BOX(content), results, !split, TRUE, 0, GTK_PACK_START);
@@ -1356,7 +1474,16 @@ static GtkWidget *secondary_window(const char *title, gboolean resizable) {
 static GtkWidget *preferences_box(GtkWidget *parent) {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 18);
     gtk_container_set_border_width(GTK_CONTAINER(box), 22);
-    gtk_container_add(GTK_CONTAINER(parent), box);
+    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+    GdkRectangle area;
+    GdkDisplay *display = gdk_display_get_default();
+    gdk_monitor_get_workarea(gdk_display_get_monitor_at_window(display, gtk_widget_get_window(window) ?: gdk_get_default_root_window()), &area);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scroll), TRUE);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), MAX(240, area.height - 90));
+    gtk_container_add(GTK_CONTAINER(scroll), box);
+    gtk_container_add(GTK_CONTAINER(parent), scroll);
     return box;
 }
 
@@ -1378,7 +1505,15 @@ static void history_changed(GtkSwitch *toggle, GParamSpec *spec, gpointer data) 
     enqueue(17 | (gtk_switch_get_active(toggle) << 8));
 }
 
+static gboolean scroll_past(GtkWidget *combo, GdkEvent *event, gpointer data) {
+    (void)event;
+    (void)data;
+    g_signal_stop_emission_by_name(combo, "scroll-event");
+    return FALSE;
+}
+
 static void preference(GtkWidget *box, const char *title, const char *note, GtkWidget *control) {
+    if (GTK_IS_COMBO_BOX(control)) g_signal_connect(control, "scroll-event", G_CALLBACK(scroll_past), NULL);
     GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 24);
     GtkWidget *text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
     GtkWidget *caption = gtk_label_new(title);
@@ -1427,6 +1562,12 @@ static void extensions_changed(GtkSwitch *toggle, GParamSpec *spec, gpointer dat
     enqueue(39 | (gtk_switch_get_active(toggle) << 8));
 }
 
+static void compact_changed(GtkSwitch *toggle, GParamSpec *spec, gpointer data) {
+    (void)spec;
+    (void)data;
+    enqueue(46 | (gtk_switch_get_active(toggle) << 8));
+}
+
 static void model_control(GtkWidget *box, const char *title, const char *key, const uint8_t *menu, size_t len) {
     g_autofree char *value = string(menu, len);
     g_auto(GStrv) lines = g_strsplit(value, "\n", -1);
@@ -1438,6 +1579,20 @@ static void model_control(GtkWidget *box, const char *title, const char *key, co
     gtk_entry_set_text(field, *lines[0] ? lines[0] : "Automatic");
     g_signal_connect(field, "changed", G_CALLBACK(model_changed), (gpointer)key);
     preference(box, title, "Choose or enter a model ID.", combo);
+}
+
+static void effort_changed(GtkComboBox *combo, gpointer code) {
+    int index = gtk_combo_box_get_active(combo);
+    if (index >= 0) enqueue(GPOINTER_TO_UINT(code) | ((uint32_t)index << 8));
+}
+
+static void effort_control(GtkWidget *box, const char *title, uint32_t code, uint32_t index) {
+    const char *names[] = {"Automatic", "Low", "Medium", "High", "Extra High", "Max"};
+    GtkWidget *combo = gtk_combo_box_text_new();
+    for (guint i = 0; i < G_N_ELEMENTS(names); ++i) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), names[i]);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(combo), (int)index);
+    g_signal_connect(combo, "changed", G_CALLBACK(effort_changed), GUINT_TO_POINTER(code));
+    preference(box, title, NULL, combo);
 }
 
 void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags,
@@ -1452,6 +1607,10 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
     GtkWidget *box = preferences_box(settings);
     GtkWidget *combo = appearance_control(box, light);
     g_signal_connect(combo, "changed", G_CALLBACK(appearance_changed), NULL);
+    GtkWidget *small = gtk_switch_new();
+    gtk_switch_set_active(GTK_SWITCH(small), (flags >> 20) & 1);
+    g_signal_connect(small, "notify::active", G_CALLBACK(compact_changed), NULL);
+    preference(box, "Compact mode", "Show only the search bar until you type.", small);
     GtkWidget *toggle = history_control(box, history);
     g_signal_connect(toggle, "notify::active", G_CALLBACK(history_changed), NULL);
     g_signal_connect(extensions_control(box, flags), "notify::active", G_CALLBACK(extensions_changed), NULL);
@@ -1462,7 +1621,9 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
     g_signal_connect(provider, "changed", G_CALLBACK(provider_changed), NULL);
     preference(box, "Ask AI", "Default provider for questions.", provider);
     model_control(box, "Codex CLI model", "codex-model", codex, clen);
+    effort_control(box, "Codex CLI reasoning effort", 44, (flags >> 14) & 7);
     model_control(box, "Claude Code model", "claude-model", claude, alen);
+    effort_control(box, "Claude Code reasoning effort", 45, (flags >> 17) & 7);
     preference(box, "Global shortcut", NULL, gtk_label_new(shortcut_text(flags)));
     pack(box, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE);
     GtkWidget *commands = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
@@ -2053,6 +2214,8 @@ void bc_close(void) {
         registered = FALSE;
     }
 #endif
+    g_clear_handle_id(&toast_timer, g_source_remove);
+    g_clear_pointer(&toast, gtk_widget_destroy);
     if (menu) gtk_widget_destroy(menu);
     if (settings) gtk_widget_destroy(settings);
     if (editor) gtk_widget_destroy(editor);

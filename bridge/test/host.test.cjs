@@ -91,7 +91,7 @@ test("no-view runs receive arguments and preferences, share durable storage and 
   assert.deepEqual(await send({ op: "run", id: "sample/run", args: { input: "world" } }),
     { done: true, message: "Saved" });
   assert.deepEqual(await send({ op: "run", id: "sample/read" }),
-    { done: true, message: "Value: Hello world!" });
+    { done: true, message: "Value: Hello world!", style: "success" });
   const failure = await send({ op: "run", id: "sample/fail" });
   assert.ok(failure.done && failure.error);
   assert.doesNotMatch(failure.error, /secret/);
@@ -207,6 +207,41 @@ test("required preferences and arguments are checked before loading the source",
   write("state/sample/preferences.json", '{"$commands":{"run":{"example":"Saved"}}}');
   assert.match((await send(run)).error, /arguments/);
   assert.equal((await send({ ...run, args: { input: "abc" } })).message, "Saved");
+});
+
+test("toasts keep their style, update while a command runs and end with it", async (t) => {
+  const { send } = fixture(t, {
+    "slow.ts": `
+      import { showToast, Toast } from "@raycast/api";
+      export default async () => {
+        const toast = await showToast({ title: "Uploading", style: Toast.Style.Animated });
+        await new Promise(resolve => setTimeout(resolve, 250));
+        toast.style = Toast.Style.Failure;
+        toast.title = "Upload failed";
+      }`,
+    "forgotten.ts": `
+      import { showToast, Toast } from "@raycast/api";
+      export default () => showToast({ title: "Working", style: Toast.Style.Animated });`,
+    "view.tsx": `
+      import { List, ActionPanel, Action, showToast, Toast } from "@raycast/api";
+      let toast;
+      export default () => <List><List.Item title="One" actions={<ActionPanel>
+        <Action title="Start" onAction={async () => { toast = await showToast({ title: "Saving", style: Toast.Style.Animated }); }}/>
+        <Action title="Finish" onAction={() => { toast.style = Toast.Style.Success; }}/>
+        <Action title="Hide" onAction={() => toast.hide()}/>
+      </ActionPanel>}/></List>;`,
+  });
+  assert.deepEqual(await send({ op: "run", id: "sample/slow" }), { topic: "toast", message: "Uploading", style: "animated" });
+  assert.deepEqual(await send(), { done: true, message: "Upload failed", style: "failure" });
+  assert.deepEqual(await send({ op: "run", id: "sample/forgotten" }), { done: true, message: "Working" });
+  assert.equal((await send({ op: "run", id: "sample/view" })).style, undefined);
+  const action = async (number) => {
+    const { message, style } = await send({ op: "action", index: 0, action: number });
+    return { message, style };
+  };
+  assert.deepEqual(await action(0), { message: "Saving", style: "animated" });
+  assert.deepEqual(await action(1), { message: "Saving", style: "success" });
+  assert.deepEqual(await action(2), { message: "", style: "hidden" });
 });
 
 test("closing a view cancels timers and a failed action does not stop the host", async (t) => {

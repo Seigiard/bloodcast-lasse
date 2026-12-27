@@ -55,9 +55,10 @@ priv fn refresh(mut s: State) {
             s.rows = [Row { id: "submit", title: field.placeholder.clone(), subtitle: hint, icon: "command" }]
         }
         .Plugin => {
-            s.rows.clear()
-            if !s.plugin.is_empty() {
-                s.plugin_loading = true
+            if s.plugin.is_empty() { s.rows.clear() }
+            else {
+                if s.rows.is_empty() { s.plugin_loading = true }
+                s.view.pending = true
                 s.outbox.push("{\"op\":\"search\",\"text\":${std.json.encode(s.query)}}")
             }
         }
@@ -92,6 +93,8 @@ priv fn navigate(mut s: State, page: Page) {
     if s.page == .Plugin && !s.plugin.is_empty() {
         s.outbox.push("{\"op\":\"close\"}")
     }
+    if s.page == .Plugin { settle(mut s) }
+    s.expanded = false
     s.page = page
     s.plugin_loading = false
     s.depth = 0
@@ -101,10 +104,12 @@ priv fn navigate(mut s: State, page: Page) {
     s.detail = ""
     s.placeholder = ""
     s.plugin = ""
+    s.view = ExtensionView {}
+    s.question = .None
     s.args.clear()
     s.field = 0
     s.fields.clear()
-    s.notice = ""
+    s.status = ""
     refresh(mut s)
 }
 
@@ -124,7 +129,7 @@ priv fn back(mut s: State) {
             s.file_due = 0
             s.file_revision += 1
             s.found = []
-            s.notice = ""
+            s.status = ""
             s.restore_file = ""
         }
         refresh(mut s)
@@ -144,7 +149,7 @@ priv fn back(mut s: State) {
         s.page = .Store
         s.query = s.store_query.clone()
         s.filter = s.store_filter
-        s.notice = ""
+        s.status = ""
         refresh(mut s)
         for i in 0..s.rows.len() { if s.rows[i].id == s.product { s.selected = i } }
     } else if s.page != .Home || s.filter != 0 {

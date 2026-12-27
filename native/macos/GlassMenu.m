@@ -10,6 +10,20 @@
 
 @implementation GlassMenu
 - (BOOL)canBecomeKeyWindow { return NO; }
+static BOOL selectable(NSMenuItem *item) { return item.action != NULL; }
+static NSString *keysText(NSMenuItem *item) {
+    NSString *key = item.keyEquivalent;
+    if (!key.length) return nil;
+    NSEventModifierFlags flags = item.keyEquivalentModifierMask;
+    NSDictionary *names = @{@"\r":@"↵", @"\b":@"⌫", @"\x7f":@"⌦", @"\t":@"⇥", @" ":@"Space", @"\x1b":@"⎋", @"\uF700":@"↑", @"\uF701":@"↓", @"\uF702":@"←", @"\uF703":@"→"};
+    return [@[flags & NSEventModifierFlagControl ? @"⌃" : @"", flags & NSEventModifierFlagOption ? @"⌥" : @"", flags & NSEventModifierFlagShift ? @"⇧" : @"",
+              flags & NSEventModifierFlagCommand ? @"⌘" : @"", names[key] ?: key.uppercaseString] componentsJoinedByString:@""];
+}
+- (void)step:(NSInteger)by {
+    NSInteger count = _items.count, next = _current;
+    do next = (next + by + count) % count; while (!selectable(_items[next]));
+    [self focusItem:next scroll:YES];
+}
 - (void)focusItem:(NSInteger)index scroll:(BOOL)scroll {
     if (_current >= 0 && _current != index) shade(_buttons[_current], _buttons[_current].layer, 0);
     _current = index;
@@ -28,17 +42,17 @@
         case kVK_Return: case kVK_ANSI_KeypadEnter: case kVK_Space:
             emit((uint32_t)_items[_current].tag);
             return NO;
-        case kVK_UpArrow: [self focusItem:(_current + count - 1) % count scroll:YES]; break;
-        case kVK_Tab: case kVK_DownArrow: [self focusItem:(_current + 1) % count scroll:YES]; break;
-        case kVK_Home: [self focusItem:0 scroll:YES]; break;
-        case kVK_End: [self focusItem:count - 1 scroll:YES]; break;
+        case kVK_UpArrow: [self step:-1]; break;
+        case kVK_Tab: case kVK_DownArrow: [self step:1]; break;
+        case kVK_Home: _current = count - 1; [self step:1]; break;
+        case kVK_End: _current = 0; [self step:-1]; break;
         default: {
             NSString *key = event.charactersIgnoringModifiers.lowercaseString;
             if (!key.length) break;
             _prefix = event.timestamp - _lastKey < 0.65 && _prefix ? [_prefix stringByAppendingString:key] : key;
             _lastKey = event.timestamp;
             for (NSInteger i = 0; i < count; i++) {
-                if ([_items[i].title.lowercaseString hasPrefix:_prefix]) {
+                if (selectable(_items[i]) && [_items[i].title.lowercaseString hasPrefix:_prefix]) {
                     [self focusItem:i scroll:YES];
                     break;
                 }
@@ -55,9 +69,15 @@
     NSInteger checked = 0;
     CGFloat width = above ? 232 : 188, rowHeight = 30;
     NSFont *font = [NSFont systemFontOfSize:13];
-    for (NSMenuItem *item in _items)
-        width = MAX(width, MIN(380, ceil([item.title sizeWithAttributes:@{NSFontAttributeName:font}].width) + 60));
-    CGFloat contentHeight = _items.count * rowHeight;
+    BOOL pictures = NO;
+    for (NSMenuItem *item in _items) pictures |= item.representedObject[@"image"] != nil || (!above && item.image);
+    CGFloat contentHeight = 0;
+    for (NSMenuItem *item in _items) {
+        CGFloat keys = ceil([keysText(item) ?: @"" sizeWithAttributes:@{NSFontAttributeName:font}].width);
+        width = MAX(width, MIN(380, ceil([item.title sizeWithAttributes:@{NSFontAttributeName:font}].width) + MAX(60, keys + 40) + (pictures ? 24 : 0)));
+        contentHeight += item.separatorItem ? 11 : selectable(item) ? rowHeight : 24;
+    }
+    CGFloat top = contentHeight;
     CGFloat height = MIN(contentHeight, 12 * rowHeight) + 12;
     NSRect buttonFrame = [anchor convertRect:anchor.bounds toView:nil];
     NSRect frame = NSMakeRect(NSMaxX(buttonFrame) - width, NSMinY(buttonFrame) - 6, width, height);
@@ -85,22 +105,43 @@
     NSView *list = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, scroll.contentSize.width, contentHeight)];
     for (NSMenuItem *item in _items) {
         NSInteger i = _buttons.count;
+        CGFloat tall = item.separatorItem ? 11 : selectable(item) ? rowHeight : 24;
+        top -= tall;
         NSButton *button = [NSButton buttonWithTitle:@"" target:app action:@selector(button:)];
-        button.frame = NSMakeRect(0, contentHeight - (i + 1) * rowHeight, list.frame.size.width, rowHeight);
+        button.frame = NSMakeRect(0, top, list.frame.size.width, tall);
+        if (!selectable(item)) {
+            button.bordered = NO;
+            button.enabled = NO;
+            NSBox *rule = [[NSBox alloc] initWithFrame:NSMakeRect(10, 5, NSWidth(button.frame) - 20, 1)];
+            rule.boxType = NSBoxSeparator;
+            [button addSubview:item.separatorItem ? rule : label(item.title, NSMakeRect(10, 3, NSWidth(button.frame) - 20, 15), 11, NSFontWeightMedium, subdued())];
+            [_buttons addObject:button];
+            [list addSubview:button];
+            continue;
+        }
         button.tag = item.tag;
         button.bordered = NO;
         button.wantsLayer = YES;
         button.layer.cornerRadius = 11;
         [button setAccessibilityLabel:item.title];
-        CGFloat inset = above ? 10 : 27;
-        [button addSubview:label(item.title, NSMakeRect(inset, 6, button.frame.size.width - inset - (above ? 42 : 10), 18), 13, NSFontWeightRegular, NSColor.labelColor)];
+        CGFloat inset = (above ? 10 : 27) + (pictures ? 24 : 0);
+        NSString *keys = item.state == NSControlStateValueOn ? nil : keysText(item);
+        CGFloat room = above ? MAX(42, ceil([keys ?: @"" sizeWithAttributes:@{NSFontAttributeName:font}].width) + 18) : 10;
+        BOOL destructive = [item.representedObject[@"destructive"] boolValue];
+        [button addSubview:label(item.title, NSMakeRect(inset, 6, button.frame.size.width - inset - room, 18), 13, NSFontWeightRegular, destructive ? NSColor.systemRedColor : NSColor.labelColor)];
+        if (pictures) {
+            NSImageView *mark = [[NSImageView alloc] initWithFrame:NSMakeRect(inset - 24, 7, 16, 16)];
+            mark.imageScaling = NSImageScaleProportionallyDown;
+            mark.contentTintColor = NSColor.labelColor;
+            [mark bind:NSValueBinding toObject:item withKeyPath:@"image" options:nil];
+            [button addSubview:mark];
+        }
         if (item.state == NSControlStateValueOn) {
             checked = i;
             [button setAccessibilitySelected:YES];
             [button addSubview:label(@"✓", NSMakeRect(8, 6, 17, 18), 13, NSFontWeightMedium, NSColor.labelColor)];
-        } else if (item.keyEquivalent.length) {
-            NSString *keys = [item.keyEquivalent isEqual:@"\r"] ? @"↵" : [@"⌘" stringByAppendingString:item.keyEquivalent.uppercaseString];
-            NSTextField *hint = label(keys, NSMakeRect(button.frame.size.width - 42, 6, 34, 18), 13, NSFontWeightMedium, subdued());
+        } else if (keys.length) {
+            NSTextField *hint = label(keys, NSMakeRect(button.frame.size.width - room, 6, room - 8, 18), 13, NSFontWeightMedium, subdued());
             hint.alignment = NSTextAlignmentRight;
             [button addSubview:hint];
         }
@@ -112,7 +153,8 @@
     surface.contentView = content;
     self.contentView = surface;
     [list scrollPoint:NSMakePoint(0, contentHeight)];
-    [self focusItem:checked scroll:YES];
+    if (selectable(_items[checked])) [self focusItem:checked scroll:YES];
+    else [self step:1];
     [app.window addChildWindow:self ordered:NSWindowAbove];
     arrive(surface, 0, above ? -6 : 6, 0.16);
     while (app.window.keyWindow && !app.events.count) {
@@ -133,8 +175,8 @@
             }
             if (e.type == NSEventTypeMouseMoved && e.window == self) {
                 NSPoint point = [list convertPoint:e.locationInWindow fromView:nil];
-                NSInteger i = floor((contentHeight - point.y) / rowHeight);
-                if (i >= 0 && i < (NSInteger)_items.count && i != _current) [self focusItem:i scroll:NO];
+                for (NSInteger i = 0; i < (NSInteger)_items.count; i++)
+                    if (NSPointInRect(point, _buttons[i].frame) && selectable(_items[i]) && i != _current) [self focusItem:i scroll:NO];
             }
             if (e.window == self || e.type != NSEventTypeScrollWheel) [NSApp sendEvent:e];
             [NSApp updateWindows];
@@ -152,8 +194,15 @@
 void bc_action(uint32_t index, const uint8_t *label, size_t len, uint32_t filter) {
     @autoreleasepool {
         if (!app.menu) app.menu = [NSMenu new];
+        NSArray *actions = filter ? nil : extensionActions();
+        NSDictionary *action = index < actions.count ? actions[index] : nil;
+        NSString *section = action[@"section"] ?: @"", *before = index && index <= actions.count ? actions[index - 1][@"section"] ?: @"" : @"";
+        if (action && ![section isEqual:before] && section.length) [app.menu addItem:[NSMenuItem sectionHeaderWithTitle:section]];
+        else if (action && ![section isEqual:before]) [app.menu addItem:NSMenuItem.separatorItem];
         NSMenuItem *item = [app.menu addItemWithTitle:str(label, len) action:@selector(button:) keyEquivalent:index || filter ? @"" : @"\r"];
-        if (!index && !filter) item.keyEquivalentModifierMask = 0;
+        if (!index && !filter) item.keyEquivalentModifierMask = formVisible() ? NSEventModifierFlagCommand : 0;
+        if (action) describeAction(item, action);
+        if (filter && extensionChoice(index)) describeImage(item, extensionChoice(index), nil);
         item.target = app;
         item.tag = (filter ? 32 : 13) | (index << 8);
         if (filter && [item.title isEqual:app.filter.identifier]) item.state = NSControlStateValueOn;

@@ -75,4 +75,11 @@ async function showInFinder(file) {
   else await open(path.dirname(path.resolve(file)));
 }
 
-module.exports = { Clipboard, open, showInFinder };
+async function trash(paths) {
+  const files = [paths].flat().map((file) => path.resolve(String(file)));
+  if (!files.length) return;
+  if (windows) throw new Error("Trash is not supported.");
+  await invoke(mac ? "/usr/bin/trash" : "gio", mac ? files : ["trash", "--", ...files]);
+}
+
+module.exports = { Clipboard, open, showInFinder, trash };

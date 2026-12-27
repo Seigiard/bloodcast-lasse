@@ -37,13 +37,14 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         return
     }
     if s.window == .Preferences {
-        if kind >= 16 && kind <= 18 { update_preference(mut s, kind, index == 1) }
+        if (kind >= 16 && kind <= 18) || kind == 46 { update_preference(mut s, kind, index == 1) }
         if kind == 19 && !open_path(std.path.join(s.data, "extensions"), false, false) {
-            s.notice = "Couldn’t open extensions folder"
+            toast(mut s, .Failure, "Couldn’t open extensions folder")
         }
         if kind == 20 { reload(mut s) }
         if kind == 39 { use_extensions(mut s, index == 1) }
         if kind == 41 { select_provider(mut s, index) }
+        if kind == 44 || kind == 45 { select_effort(mut s, kind, index) }
         if (kind == 42 || kind == 43) && index <= text.len {
             select_model(mut s, kind, std.text.from_utf8_lossy(text[0..index]))
         }
@@ -71,12 +72,16 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         else { s.hide = true }
         return
     }
+    if kind == 49 && index <= text.len {
+        if s.page == .Plugin { s.outbox.push("{\"op\":\"auth\",\"url\":${std.json.encode(std.text.from_utf8_lossy(text[0..index]))}}") }
+        return
+    }
     if !s.visible { return }
     if kind == 10 { s.hide = s.hotkey && !s.auth; return }
     if kind == 1 && index <= text.len {
         if s.page == .Ask && (s.asking || !s.answer.is_empty()) { navigate(mut s, .Ask) }
         s.query = std.text.from_utf8_lossy(text[0..index])
-        s.notice = ""
+        s.status = ""
         if s.page == .Home || s.page == .Calculator { read_moment(mut s) }
         if s.page == .Emoji { relate_emoji(mut s) }
         if s.page == .Store { query_market(mut s, false) }
@@ -85,7 +90,13 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         s.read_due = if unread(s) { std.sys.Clock.now() + 350000000 } else { 0 }
     }
     if kind == 7 && s.page == .Home && s.filter == 0 && std.os.target() is .MacOs { ask_now(mut s); s.changed = true; return }
-    if (kind == 2 || kind == 3) && s.page == .Emoji && s.columns > 0 { emoji_step(mut s, kind == 2) }
+    if is_compact(s) && ((kind >= 2 && kind <= 4) || kind == 6 || (kind >= 27 && kind <= 30)) {
+        s.expanded = true
+        s.changed = true
+        return
+    }
+    let before = s.selected
+    if (kind == 2 || kind == 3) && (s.page == .Emoji || s.page == .Plugin) && s.columns > 0 { emoji_step(mut s, kind == 2) }
     else if kind == 2 || kind == 3 {
         let count = if s.columns > 0 { s.columns } else { 1u64 }
         for _ in 0..count { step(mut s, kind == 2) }
@@ -96,6 +107,19 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         s.filter = (s.filter + 1) % filters(s.page).len()
         if s.page == .Store { query_market(mut s, false) }
         if s.page == .Files { schedule_search(mut s) } else { refresh(mut s) }
+    }
+    if s.page == .Plugin && kind == 47 && index <= text.len {
+        let change = std.text.from_utf8_lossy(text[0..index])
+        if change.starts_with("{") { s.outbox.push(change) }
+        return
+    }
+    if s.page == .Plugin && kind == 48 { s.outbox.push("{\"op\":\"more\"}"); return }
+    if s.page == .Plugin && ((kind == 7 && !s.view.choices.is_empty()) || (kind == 32 && index < s.view.choices.len())) {
+        s.view.choice = if kind == 7 { (s.view.choice + 1) % s.view.choices.len() } else { index }
+        s.view.pending = true
+        s.changed = true
+        s.outbox.push("{\"op\":\"choose\",\"index\":${s.view.choice}}")
+        return
     }
     if kind == 32 && index < filters(s.page).len() {
         s.filter = index
@@ -128,7 +152,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         s.selected = index
     }
     if kind == 6 || kind == 15 || kind == 33 {
-        let names = if kind == 33 { filters(s.page) } else { actions(s) }
+        let names = if kind == 33 && s.page == .Plugin { s.view.choices.clone() } else if kind == 33 { filters(s.page) } else { actions(s) }
         let filter = flag(kind == 33)
         for i in 0..names.len() { Native.action(i.to_u32(), names[i], filter) }
         if !names.is_empty() { Native.menu(filter) }
@@ -137,6 +161,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         launch(mut s, if kind == 13 { index } else { 0 })
     }
     if s.page == .Store { load_artwork(mut s) }
+    select_extension_row(mut s, before)
     if selection_only(s, kind) {
         Native.select(s.selected.to_u32(), panel_status(s, false), action_title(s.rows[s.selected]))
         return

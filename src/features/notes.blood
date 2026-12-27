@@ -75,7 +75,7 @@ priv fn save_note(mut s: State, content: str) needs { std.sys.Fs, std.sys.Clock 
     read_notes(mut s)
     navigate(mut s, .Notes)
     for i in 0..s.rows.len() { if s.rows[i].id == s.editing { s.selected = i; break } }
-    if conflicting { s.notice = "The original changed. Saved a separate copy." }
+    if conflicting { toast(mut s, .Info, "The original changed. Saved a separate copy.") }
 }
 
 priv fn notes_command(mut s: State, id: str) needs { std.sys.Fs, std.sys.Clock, Native } {
@@ -106,18 +106,18 @@ priv fn note_action(mut s: State, row: Row, label: str) needs { std.sys.Fs, std.
     if label == "Open Note" { edit_note(mut s, row.id, row.preview); return }
     if label == "Duplicate Note" { edit_note(mut s, "", row.preview); return }
     if label == "Copy Note" {
-        if Native.copy(row.preview) == 1 { s.hide = s.hotkey } else { s.notice = "Couldn’t copy note" }
+        if Native.copy(row.preview) == 1 { s.hide = s.hotkey } else { toast(mut s, .Failure, "Couldn’t copy note") }
         return
     }
     let path = note_path(s, row.id)
     if label == "Show in Folder" {
-        if open_path(path, false, true) { s.hide = true } else { s.notice = "Couldn’t open folder" }
+        if open_path(path, false, true) { s.hide = true } else { toast(mut s, .Failure, "Couldn’t open folder") }
         return
     }
     if label == "Delete Note…" {
         if Native.confirm("Delete this note?", "“${row.title}” will be permanently deleted.", "Delete Note", 1) == 0 { return }
-        if (std.sys.Fs.read_text(path) ?? "") != row.preview { s.notice = "The note changed. Reopen Search Notes."; return }
-        std.sys.Fs.remove(path) catch { std.sys.IoError { .. } => { s.notice = "Couldn’t delete note"; return } }
+        if (std.sys.Fs.read_text(path) ?? "") != row.preview { toast(mut s, .Failure, "The note changed. Reopen Search Notes."); return }
+        std.sys.Fs.remove(path) catch { std.sys.IoError { .. } => { toast(mut s, .Failure, "Couldn’t delete note"); return } }
     }
     s.settings.pinned_notes.retain { id => id != row.id }
     if label == "Pin Note" { s.settings.pinned_notes.push(row.id.clone()) }

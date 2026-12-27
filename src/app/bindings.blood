@@ -82,7 +82,7 @@ priv fn restore_keys(mut s: State) needs { Native } {
     for entry in s.settings.bindings {
         if entry.slot == 0 || entry.hotkey.is_empty() { continue }
         if !s.catalog.any({ row => row.id == entry.id }) { continue }
-        if !apply_hotkey(entry) { s.notice = "Shortcut unavailable: ${entry.hotkey}" }
+        if !apply_hotkey(entry) { toast(mut s, .Failure, "Shortcut unavailable: ${entry.hotkey}") }
     }
 }
 
@@ -92,11 +92,11 @@ priv fn configure_key(mut s: State) needs { Native } {
     if s.page == .Alias {
         let alias = std.text.lower(value)
         if alias.len() > 32 || alias.contains(" ") {
-            s.notice = "Use one word, up to 32 bytes"
+            toast(mut s, .Failure, "Use one word, up to 32 bytes")
             return
         }
         if !alias.is_empty() && s.settings.bindings.any({ b => b.id != entry.id && b.alias == alias }) {
-            s.notice = "That alias is already in use"
+            toast(mut s, .Failure, "That alias is already in use")
             return
         }
         entry.alias = alias
@@ -106,13 +106,13 @@ priv fn configure_key(mut s: State) needs { Native } {
         entry.slot = 0
     } else {
         let .Some((mods, code, name)) = chord(value) else {
-            s.notice = "Try Ctrl+Alt+N or Option+N"
+            toast(mut s, .Failure, "Try Ctrl+Alt+N or Option+N")
             return
         }
         if name == entry.hotkey { navigate(mut s, .Home); return }
         let slot = free_slot(s.settings.bindings)
         if slot == 0 || Native.bind(slot, mods, code) == 0 {
-            s.notice = "Shortcut in use or unsupported on this desktop"
+            toast(mut s, .Failure, "Shortcut in use or unsupported on this desktop")
             return
         }
         if entry.slot != 0 { let _ = Native.bind(entry.slot, 0, 0) }

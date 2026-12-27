@@ -105,7 +105,7 @@ static NSImage *panelMask(void) {
         [_menu popUpMenuPositioningItem:nil atLocation:origin inView:_body];
     }
     _menu = nil;
-    if (_window.keyWindow) [_window makeFirstResponder:_field];
+    if (_window.keyWindow) focusInput();
     else if (_shown) emit(10);
 }
 - (void)platformMenu:(NSButton *)sender {
@@ -136,7 +136,7 @@ static NSImage *panelMask(void) {
 }
 - (void)tile:(NSButton *)sender {
     emit((NSApp.currentEvent.clickCount > 1 ? 12 : 14) | ((uint32_t)sender.tag << 8));
-    [_window makeFirstResponder:_field];
+    focusInput();
 }
 - (void)windowWillClose:(NSNotification *)note {
     if (note.object == _preferences) emit(21 | (_preferences.destination << 8));
@@ -174,7 +174,7 @@ static NSImage *panelMask(void) {
     NSInteger r = _table.clickedRow;
     if ((_layout != 2 || NSApp.currentEvent.clickCount >= 2) && r >= 0 && r < (NSInteger)_rows.count && [_rows[r] isKindOfClass:NSArray.class])
         emit(12 | ([_rows[r][0] unsignedIntValue] << 8));
-    [_window makeFirstResponder:_field];
+    focusInput();
 }
 - (void)tableViewSelectionDidChange:(NSNotification *)note {
     NSInteger r = _table.selectedRow;
@@ -199,6 +199,8 @@ static NSImage *panelMask(void) {
     id row = _rows[i];
     BOOL group = [row isKindOfClass:NSString.class];
     if (!group && _cards[row[0]]) return answerCard(_cards[row[0]], column.width);
+    NSView *rich = group ? nil : extensionRow([row[0] unsignedIntegerValue], column.width);
+    if (rich) return rich;
     if (!group && _layout == 0) {
         ResultCell *cell = [table makeViewWithIdentifier:@"ResultCell" owner:self];
         if (!cell) cell = [[ResultCell alloc] initWithFrame:NSMakeRect(0, 0, column.width, 40)];
@@ -207,7 +209,13 @@ static NSImage *panelMask(void) {
     }
     NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, column.width, group ? 27 : (_layout == 1 ? 54 : 40))];
     if (group) {
-        [view addSubview:label(row, NSMakeRect(17, 4, column.width - 34, 16), 12, NSFontWeightRegular, subdued())];
+        NSTextField *name = label(row, NSMakeRect(17, 4, column.width - 34, 16), 12, NSFontWeightRegular, subdued());
+        [view addSubview:name];
+        NSString *note = sectionSubtitle(row);
+        if (note.length) {
+            CGFloat left = 17 + MIN(column.width - 34, ceil(name.fittingSize.width)) + 8;
+            [view addSubview:label(note, NSMakeRect(left, 4, MAX(0, column.width - 17 - left), 16), 12, NSFontWeightRegular, ink(0.42))];
+        }
         return view;
     }
     NSArray *r = row;
@@ -269,7 +277,7 @@ static NSImage *panelMask(void) {
     [_contextPill useGlass:glass];
     [_actionPill useGlass:glass];
     [_body removeFromSuperview];
-    NSRect bounds = NSMakeRect(0, 0, panelWidth, panelHeight);
+    NSRect bounds = NSMakeRect(0, 0, panelWidth, NSHeight(_window.frame));
     NSView *base;
     if (glass) {
         if (@available(macOS 26, *)) {
@@ -304,7 +312,8 @@ static NSImage *panelMask(void) {
     _body.layer.cornerRadius = panelRadius;
     _body.layer.cornerCurve = kCACornerCurveContinuous;
     _body.layer.masksToBounds = YES;
-    [_window makeFirstResponder:_field];
+    _body.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    focusInput();
 }
 - (void)setup {
     NSRect bounds = NSMakeRect(0, 0, panelWidth, panelHeight);
@@ -351,6 +360,7 @@ static NSImage *panelMask(void) {
     _platform = button(@"", NSMakeRect(panelWidth - 68, 436, 54, 28), 0);
     _platform.action = @selector(platformMenu:);
     _platform.hidden = YES;
+    for (NSView *view in @[_field, _back, _filter, _platform]) view.autoresizingMask = NSViewMinYMargin;
     _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, panelWidth, listHeight)];
     underlapFooter(_scroll);
     _scroll.hasVerticalScroller = NO;
@@ -529,6 +539,12 @@ uint32_t bc_open(void) {
     }
 }
 
+NSScreen *pointerScreen(void) {
+    for (NSScreen *screen in NSScreen.screens)
+        if (NSPointInRect(NSEvent.mouseLocation, screen.frame)) return screen;
+    return NSScreen.mainScreen;
+}
+
 void bc_show(uint32_t visible) {
     @autoreleasepool {
         app.shown = visible;
@@ -551,14 +567,13 @@ void bc_show(uint32_t visible) {
         window.alphaValue = 1;
         NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
         app.previous = front.processIdentifier == NSProcessInfo.processInfo.processIdentifier ? nil : front;
-        NSScreen *target = NSScreen.mainScreen;
-        for (NSScreen *screen in NSScreen.screens)
-            if (NSPointInRect(NSEvent.mouseLocation, screen.frame)) target = screen;
-        NSRect area = target.visibleFrame;
-        [app.window setFrameOrigin:NSMakePoint(round(NSMidX(area) - panelWidth / 2), round(NSMinY(area) + (area.size.height - panelHeight) * 0.62))];
+        NSRect area = pointerScreen().visibleFrame;
+        CGFloat top = NSMinY(area) + (area.size.height - panelHeight) * 0.62 + panelHeight;
+        [app.window setFrameTopLeftPoint:NSMakePoint(round(NSMidX(area) - panelWidth / 2), round(top))];
+        placeToast();
         [app.window orderFrontRegardless];
         [app.window makeKeyWindow];
-        [app.window makeFirstResponder:app.field];
+        focusInput();
         arrive(window.contentView, 0, -7, 0.19);
     }
 }

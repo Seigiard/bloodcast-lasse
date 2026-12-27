@@ -6,6 +6,16 @@ Animate the launcher and its menus in and out, and give navigation a short direc
 
 <!-- 2026-12-26, BLOA-1: Static launcher and borderless filters → animated panels, row hover, and native glass menus. -->
 
+Toasts are their own window, never part of the launcher. Use the 36 pt footer capsule (52 pt for two lines) with a 13 pt medium label, 12 pt below the launcher and centred, or 48 pt above the bottom of the screen when the launcher is hidden. Results and failures from the app and from extensions use the same toast. Show information and success for 2.5 s, failures for 5 s, and running work until it ends. Toasts never take focus or clicks. Lasting page state stays in the footer, and so does a copy confirmation.
+
+Compact mode shows only the search bar until there is a query: a 52 pt capsule with no footer, menu button or actions. The top edge stays in place when the panel grows.
+
+<!-- 2026-12-26, jam_01MATA4M6Y206NX9YM89WZRZVK: "Make so toasts are a component out from the search window it self both for in app stuff and extenstions" -->
+<!-- 2026-12-26, jam_01MATA4M6Y206NX9YM89WZRZVK: "Add a compact and none compact mode for the search window like raycast has" -->
+<!-- 2026-12-26, jam_01MATA4M6Y206NX9YM89WZRZVK: "the entire footer should be hidden when compact mode is on btw" (was a 94 pt panel with the menu button and “Show More ↓”) -->
+
+Extension views use the launcher’s own parts: 40 pt rows, 20 pt tags with 6 pt corners in the tag’s colour at 16%, a 300 pt list beside its detail, and a 240 pt metadata column on full pages. Forms use native controls in a 380 pt column with labels right-aligned beside them, and submit with ⌘↵.
+
 While a search is pending and has no usable results, show noninteractive skeletons matching the final rows or grid. Store placeholders reserve the icon, two text lines, download count and author portrait. Never replace real results with skeletons or show “No results” before the search finishes.
 
 <!-- 2026-12-26, BLOA-1: Text-only loading state → placeholders matching the final result layout. -->

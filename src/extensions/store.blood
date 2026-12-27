@@ -10,7 +10,7 @@ priv fn category(id: str) -> str {
 }
 
 priv fn store_request(mut s: State, op: str) {
-    if !s.bridge { s.notice = "Extension support isn’t running. Restart Bloodcast and try again."; return }
+    if !s.bridge { toast(mut s, .Failure, "Extension support isn’t running. Restart Bloodcast and try again."); return }
     if s.store_busy { return }
     s.store_busy = true
     s.outbox.push("{\"op\":\"$op\",\"id\":${std.json.encode(s.product)}}")
@@ -28,7 +28,7 @@ priv fn query_market(mut s: State, more: bool) {
     s.market_seq += 1
     s.market_busy = false
     s.market_error = ""
-    s.notice = ""
+    s.status = ""
     s.market_more = false
     s.image_offset = 0
     if more { s.market_page += 1 }
@@ -74,7 +74,7 @@ priv fn refresh_store(mut s: State) {
 priv fn market_response(mut s: State, result: Reply) {
     if result.topic == "release" {
         s.store_busy = false
-        if !result.error.is_empty() { s.notice = result.error.clone(); return }
+        if !result.error.is_empty() { toast(mut s, .Failure, result.error); return }
         if !result.installed && s.page == .Product && s.store_filter == 1 {
             s.page = .Store
             s.query = s.store_query.clone()
@@ -86,7 +86,7 @@ priv fn market_response(mut s: State, result: Reply) {
                 item.managed = result.installed
             }
         }
-        if s.page == .Store || s.page == .Product { s.notice = result.message.clone() }
+        toast(mut s, .Success, result.message)
         store_request(mut s, "store")
         return
     }
@@ -105,8 +105,8 @@ priv fn market_response(mut s: State, result: Reply) {
         s.market_more = result.more
         s.market_error = result.error.clone()
         if !s.market_error.is_empty() {
-            s.notice = result.error.clone()
-            if s.market_page > 1 { s.market_page -= 1; s.market_more = true; s.notice = "Couldn’t load more. Try again." }
+            s.status = result.error.clone()
+            if s.market_page > 1 { s.market_page -= 1; s.market_more = true; toast(mut s, .Failure, "Couldn’t load more. Try again.") }
         }
         s.market.append_cloned(result.items)
     }
@@ -208,14 +208,14 @@ priv fn store_action(mut s: State, row: Row, label: str) needs { Native, std.sys
         }
     }
     if label == "View Source" || label == "View on Raycast" {
-        if !url.starts_with("https://") || !open_path(url, false, false) { s.notice = "Couldn’t open this link" }
+        if !url.starts_with("https://") || !open_path(url, false, false) { toast(mut s, .Failure, "Couldn’t open this link") }
         return
     }
     if label == "Install Extension" {
         let source = if row.remote { "Download this extension from Raycast? Some Raycast APIs may not work in Bloodcast." } else { "This adds the bundled Raycast extension." }
         if Native.confirm("Install ${row.title}?", "$source Its commands can access your files, clipboard and network when you run them.", "Install", 0) == 1 {
             if row.remote {
-                s.notice = "Installing ${row.title}…"
+                toast(mut s, .Working, "Installing ${row.title}…")
                 s.store_busy = true
                 s.outbox.push("{\"op\":\"remote-install\",\"id\":${std.json.encode(row.id)},\"owner\":${std.json.encode(url)}}")
             } else { store_request(mut s, "install") }

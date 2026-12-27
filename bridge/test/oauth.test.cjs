@@ -67,3 +67,57 @@ test("tokens are scoped to a provider within this worker and removed locally", a
   await client.removeTokens();
   assert.equal(await client.getTokens(), undefined);
 });
+
+test("app sign-in uses Raycast's redirect addresses and accepts only its own answer", async () => {
+  const linear = { endpoint: "https://linear.oauth.raycast.com/authorize", clientId: "id", scope: "read" };
+  let reply;
+  const asked = [];
+  const signIn = async (url, scheme) => { asked.push([new URL(url), scheme]); return reply(new URL(url).searchParams.get("state")); };
+  const OAuth = createOAuth(() => assert.fail("opened a plain browser page"), () => {}, { signIn });
+  const expected = {
+    Web: ["https://raycast.com/redirect?packageName=Extension", "raycast"],
+    App: ["raycast://oauth?package_name=Extension", "raycast"],
+    AppURI: ["com.raycast:/oauth?package_name=Extension", "com.raycast"],
+  };
+  for (const [method, [address, scheme]] of Object.entries(expected)) {
+    const client = new OAuth.PKCEClient({ providerName: "Linear", redirectMethod: OAuth.RedirectMethod[method] });
+    const request = await client.authorizationRequest(linear);
+    assert.equal(request.redirectURI, address);
+    assert.equal(JSON.parse(Buffer.from(request.state, "base64url")).providerName, "Linear");
+    reply = (state) => `${scheme}:${method === "AppURI" ? "/" : "//"}oauth?code=abc&package_name=Extension&state=${state}`;
+    assert.deepEqual(await client.authorize(request), { authorizationCode: "abc" });
+    assert.equal(asked.at(-1)[0].searchParams.get("redirect_uri"), address);
+    assert.equal(asked.at(-1)[1], scheme);
+  }
+  const client = new OAuth.PKCEClient({ providerName: "Linear", redirectMethod: OAuth.RedirectMethod.Web });
+  for (const bad of [
+    () => "", () => "raycast://oauth?code=abc&state=wrong", () => "raycast://oauth?code=abc",
+    (state) => `raycast://extensions?code=abc&state=${state}`, (state) => `other://oauth?code=abc&state=${state}`,
+    (state) => `raycast://oauth?code=a&code=b&state=${state}`, (state) => `raycast://oauth?error=secret&state=${state}`,
+  ]) {
+    reply = bad;
+    await assert.rejects(client.authorize(await client.authorizationRequest(linear)), (error) => !/secret/.test(error.message));
+  }
+  await assert.rejects(client.authorizationRequest({ ...linear, extraParameters: { redirect_uri: "https://evil.example/redirect" } }));
+  const short = await client.authorizationRequest({ ...linear, extraParameters: { redirect_uri: "https://raycast.com/redirect/extension" } });
+  assert.equal(short.redirectURI, "https://raycast.com/redirect/extension");
+});
+
+test("saved sign-ins survive a new run, stay per extension and are erased on log out", async () => {
+  const keyring = new Map();
+  const connect = (account) => ({
+    getPassword: () => keyring.get(account) ?? null,
+    setPassword: (value) => keyring.set(account, value),
+    deleteCredential: () => keyring.delete(account),
+  });
+  const { tokenStore } = require("../tokens.cjs");
+  tokenStore("linear", connect).set("linear", { accessToken: "kept" });
+  assert.equal(tokenStore("linear", connect).get("linear").accessToken, "kept");
+  assert.equal(tokenStore("github", connect).get("linear"), undefined);
+  assert.equal(tokenStore(undefined, connect).get("linear"), undefined);
+  tokenStore("linear", connect).delete("linear");
+  assert.equal(keyring.size, 0);
+  const locked = tokenStore("linear", () => { throw new Error("locked"); });
+  locked.set("linear", { accessToken: "for now" });
+  assert.equal(locked.get("linear").accessToken, "for now");
+});

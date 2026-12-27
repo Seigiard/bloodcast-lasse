@@ -153,8 +153,8 @@ priv fn emoji_action(mut s: State, row: Row, label: str) needs { Native } {
         return
     }
     if label == "Paste" && Native.paste(row.id) == 1 { s.hide = true }
-    else if Native.copy(row.id) == 1 { s.hide = s.hotkey; s.notice = "Copied ${row.id}" }
-    else { s.notice = "Couldn’t copy ${row.id}"; return }
+    else if Native.copy(row.id) == 1 { s.hide = s.hotkey; s.status = "Copied ${row.id}" }
+    else { toast(mut s, .Failure, "Couldn’t copy ${row.id}"); return }
     emoji_used(mut s, row.preview)
 }
 

@@ -110,6 +110,7 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
 - (void)sendEvent:(NSEvent *)event {
     if (event.type == NSEventTypeKeyDown) {
         trackRow(nil);
+        if (extensionShortcut(event)) return;
         if (event.modifierFlags & NSEventModifierFlagCommand) {
             NSString *key = event.charactersIgnoringModifiers.lowercaseString;
             if ([key isEqual:@"k"]) { emit(6); return; }
@@ -120,13 +121,21 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
             if ([key isEqual:@"."]) { emit(27); return; }
             if ([key isEqual:@"p"]) { emit(33); return; }
             if ([key isEqual:@"f"]) { emit(28); return; }
-            if (event.keyCode == kVK_Return) { emit(29); return; }
-            if (event.keyCode == kVK_Delete) { emit(30); return; }
+            if (event.keyCode == kVK_Return) { emit(formVisible() ? 4 : 29); return; }
+            if (event.keyCode == kVK_Delete && !formVisible()) { emit(30); return; }
             NSDictionary *edit = @{@"x":@"cut:", @"c":@"copy:", @"v":@"paste:", @"a":@"selectAll:", @"z":@"undo:"};
             NSString *selector = edit[key];
             if (selector && [NSApp sendAction:NSSelectorFromString(selector) to:nil from:self]) return;
         }
-        if (![self.firstResponder isKindOfClass:NSTextView.class] || ![(NSTextView *)self.firstResponder hasMarkedText]) {
+        BOOL composing = [self.firstResponder isKindOfClass:NSTextView.class] && [(NSTextView *)self.firstResponder hasMarkedText];
+        if (formVisible()) {
+            if (event.keyCode == kVK_Escape && !composing) emit(5);
+            else [super sendEvent:event];
+            return;
+        }
+        if (scrollExtension(event)) return;
+        if ([self.firstResponder isKindOfClass:MarkdownView.class] && !(event.modifierFlags & NSEventModifierFlagCommand)) focusInput();
+        if (!composing) {
             switch (event.keyCode) {
                 case kVK_LeftArrow: if (app.layout >= 3) { emit(35); return; } break;
                 case kVK_RightArrow: if (app.layout >= 3) { emit(36); return; } break;

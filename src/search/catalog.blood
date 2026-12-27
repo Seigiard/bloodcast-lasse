@@ -38,10 +38,13 @@ priv struct Settings {
     recent: Vec<str> = []
     glass: bool = true
     light: bool = false
+    compact: bool = false
     history: bool = false
     ask_provider: str = ""
     codex_model: str = ""
     claude_model: str = ""
+    codex_effort: str = ""
+    claude_effort: str = ""
     onboarded: bool = false
     extensions: bool = true
     pinned_notes: Vec<str> = []

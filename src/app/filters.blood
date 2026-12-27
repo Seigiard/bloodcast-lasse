@@ -14,5 +14,6 @@ priv fn filters(page: Page) -> Vec<str> {
 }
 
 priv fn filter_label(s: State) -> str {
+    if s.page == .Plugin { return s.view.choices.get_cloned(s.view.choice) ?? "" }
     filters(s.page).get_cloned(s.filter) ?? ""
 }

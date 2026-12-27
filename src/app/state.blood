@@ -55,8 +55,15 @@ priv struct State {
     window: Window = .Panel
     quit: bool = false
     save: bool = false
+    status: str = ""
     notice: str = ""
+    tone: Tone = .Info
+    notified: bool = false
+    parked: bool = false
+    expanded: bool = false
     plugin: str = ""
+    view: ExtensionView = ExtensionView {}
+    question: Option<Question> = .None
     command: str = ""
     fields: Vec<Argument> = []
     field: u64 = 0
@@ -103,4 +110,6 @@ priv struct State {
     paste_pending: str = ""
     binding_cleanup: bool = false
     auth: bool = false
+    auth_url: str = ""
+    auth_scheme: str = ""
 }

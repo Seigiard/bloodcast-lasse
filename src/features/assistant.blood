@@ -49,7 +49,7 @@ priv fn finish_ask(mut s: State, text: str, error: str) {
     s.asking = false
     s.ask_direct = false
     s.answer = text.clone()
-    s.notice = if text.is_empty() { error.clone() } else { "" }
+    if text.is_empty() { toast(mut s, .Failure, error) }
     s.changed = true
     if s.page == .Ask { refresh(mut s) }
 }
@@ -64,16 +64,16 @@ priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.P
         } else { navigate(mut s, .Ask) }
         return
     }
-    if s.query.trim().is_empty() { s.notice = "Type your question first"; return }
+    if s.query.trim().is_empty() { toast(mut s, .Failure, "Type your question first"); return }
     if row.id == "codex" || row.id == "claude" {
-        if s.query.len() > 16000 { s.notice = "Shorten the question to 16 KB or less."; return }
+        if s.query.len() > 16000 { toast(mut s, .Failure, "Shorten the question to 16 KB or less."); return }
         let .Some(path) = cli_path(s.home, row.id) else {
-            s.notice = "${row.title} not found. Check your installation."
+            toast(mut s, .Failure, "${row.title} not found. Check your installation.")
             return
         }
         if Native.confirm("Ask ${row.title}?", "Bloodcast will run $path. Your question may be sent to a remote model and count toward your plan.", "Send Question", 0) == 0 { return }
         std.sys.Fs.make_dir_all(std.path.join(s.data, "ask")) catch { std.sys.IoError { .. } => {
-            s.notice = "Couldn’t prepare the Ask AI folder."
+            toast(mut s, .Failure, "Couldn’t prepare the Ask AI folder.")
             return
         } }
         s.asking = true

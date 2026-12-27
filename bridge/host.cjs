@@ -41,6 +41,7 @@ function run(request) {
   child.pending = true;
   child.on("message", (result) => {
     if (child !== active) return;
+    if (["toast", "detail", "confirm", "auth", "auth-open", "auth-close"].includes(result.topic)) return reply(result);
     child.pending = false;
     reply(result);
     if (result.done || input.closed) stop();
@@ -52,7 +53,7 @@ function run(request) {
   }
   child.on("error", failed);
   child.on("exit", failed);
-  child.send({ ...command, state: path.join(state, command.folder), args: request.args ?? {}, configure: request.configure === true });
+  child.send({ ...command, state: path.join(state, command.folder), args: request.args ?? {}, configure: request.configure === true, light: request.light === true, remember: true });
 }
 
 input.on("line", (line) => {
@@ -109,8 +110,17 @@ input.on("line", (line) => {
       case "close":
         stop();
         return reply({ done: true });
+      case "select":
+      case "more":
+      case "confirm":
+      case "auth":
+        active?.send(request);
+        return;
       case "search":
       case "action":
+      case "field":
+      case "submit":
+      case "choose":
       case "back":
         if (!active) return reply({ done: true });
         active.pending = true;

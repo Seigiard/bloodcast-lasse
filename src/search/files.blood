@@ -155,11 +155,11 @@ priv fn schedule_search(mut s: State) needs { std.sys.Clock } {
     s.file_revision += 1
     s.found.clear()
     s.file_due = 0
-    s.notice = ""
+    s.status = ""
     let q = s.query.trim()
     if std.text.char_count(q) >= 2 && q.len() <= 256 {
         s.file_due = std.sys.Clock.now() + 60000000
-        s.notice = "Searching subfolders…"
+        s.status = "Searching subfolders…"
     }
     refresh(mut s)
 }
@@ -187,7 +187,7 @@ priv fn finish_search(mut s: State, matches: Matches) {
     s.selected = 0
     for i in 0..s.rows.len() { if s.rows[i].id == selected { s.selected = i; break } }
     s.restore_file = ""
-    s.notice = if matches.partial { "Partial results · Narrow the search" } else if s.rows.is_empty() { "No matching files" } else { "" }
+    s.status = if matches.partial { "Partial results · Narrow the search" } else if s.rows.is_empty() { "No matching files" } else { "" }
     s.changed = true
 }
 

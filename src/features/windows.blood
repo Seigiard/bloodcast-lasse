@@ -16,13 +16,13 @@ priv fn window_rows() -> Vec<Row> {
 priv fn move_window(mut s: State, action: u32) needs { Native, std.sys.Process } {
     match Native.window(action) {
         1 => s.hide = true
-        0 => s.notice = "Select another app’s window first"
-        2 => s.notice = "Window management isn’t available on this desktop"
+        0 => toast(mut s, .Failure, "Select another app’s window first")
+        2 => toast(mut s, .Failure, "Window management isn’t available on this desktop")
         4 => {
             if Native.confirm("Allow window management?", "Bloodcast needs Accessibility access to move other apps’ windows. You can grant access in System Settings.", "Open Settings", 0) == 1 {
                 let _ = open_path("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility", false, false)
             }
         }
-        _ => s.notice = "This window couldn’t be moved or resized"
+        _ => toast(mut s, .Failure, "This window couldn’t be moved or resized")
     }
 }

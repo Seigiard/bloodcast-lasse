@@ -121,9 +121,9 @@ priv fn finish_job(mut s: State, job: Job, code: u8, text: str) needs { std.sys.
         "runtime" => {
             s.fetching = false
             s.changed = true
-            if code == 0 { s.notice = ""; return }
+            if code == 0 { settle(mut s); return }
             host_error(mut s)
-            s.notice = "Couldn’t download extension support. Check your connection."
+            toast(mut s, .Failure, "Couldn’t download extension support. Check your connection.")
         }
         _ => {}
     }

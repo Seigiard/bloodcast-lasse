@@ -7,17 +7,19 @@ priv fn start_command(mut s: State) {
     s.plugin_loading = true
     s.query = ""
     s.rows.clear()
-    s.notice = "Loading…"
-    s.outbox.push("{\"op\":\"run\",\"id\":${std.json.encode(s.command)},\"args\":$args}")
+    s.view = ExtensionView {}
+    s.status = "Loading…"
+    let light = if s.settings.light { ",\"light\":true" } else { "" }
+    s.outbox.push("{\"op\":\"run\",\"id\":${std.json.encode(s.command)},\"args\":$args$light}")
 }
 
 priv fn submit_field(mut s: State) {
     let field = s.fields[s.field]
-    if s.query.is_empty() && field.required { s.notice = "Enter a value to continue"; return }
+    if s.query.is_empty() && field.required { toast(mut s, .Failure, "Enter a value to continue"); return }
     if !s.query.is_empty() { s.args.insert(field.name.clone(), s.query.clone()) }
     s.query = ""
     s.field += 1
-    s.notice = ""
+    s.status = ""
     if s.field == s.fields.len() { start_command(mut s) }
     else { refresh(mut s) }
 }

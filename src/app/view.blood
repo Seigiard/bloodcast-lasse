@@ -23,9 +23,8 @@ priv fn loading_results(s: State) -> bool {
 }
 
 priv fn panel_status(s: State, loading: bool) -> str {
-    if s.fetching { return "Downloading support files…" }
     if s.page == .Store && s.market_busy { return "Searching Raycast…" }
-    if !s.notice.is_empty() { return s.notice.clone() }
+    if !s.status.is_empty() { return s.status.clone() }
     if loading { return "Loading…" }
     if s.page == .Emoji && s.selected < s.rows.len() { return "${page_name(s)} – ${s.rows[s.selected].title}" }
     page_name(s)
@@ -43,7 +42,15 @@ priv fn selection_only(s: State, kind: u32) -> bool {
     }
 }
 
+// Compact mode hides the results until there is a query or the user asks for them.
+priv fn is_compact(s: State) -> bool {
+    s.settings.compact && !s.expanded && s.page == .Home && s.query.is_empty() && s.filter == 0
+}
+
 priv fn render(s: State) needs { Native } {
+    let compact = is_compact(s)
+    Native.compact(flag(compact))
+    Native.view(if s.page == .Plugin { s.view.data } else { "" })
     let filter = if s.page == .Home && s.filter == 0 && std.os.target() is .MacOs { "Ask AI" } else { filter_label(s) }
     Native.begin(flag(s.settings.light), flag(s.settings.glass), navigation_depth(s), s.query, placeholder(s), filter)
     if s.page == .Plugin && s.columns > 0 {
@@ -62,11 +69,15 @@ priv fn render(s: State) needs { Native } {
         } else { Native.layout(2, heading, row.preview, row.info) }
         if row.kind == .Clip && row.subtitle == "Images" { preview_media(s, row.id) }
     } else { Native.layout(0, "", "", "") }
+    if compact {
+        Native.end(0, "", "", "", 0)
+        return
+    }
     let last = ""
     let shown = if s.page != .Emoji { s.rows.len() } else if s.columns > 0 { 0u64 } else if s.rows.len() > 200 { 200u64 } else { s.rows.len() }
     for i in 0..shown {
         let row = s.rows[i]
-        let label = if !row.group.is_empty() { row.group.clone() } else if s.page == .Home { "Results" } else { page_name(s) }
+        let label = if !row.group.is_empty() { row.group.clone() } else if s.page == .Home { "Results" } else if s.page == .Plugin && std.os.target() is .MacOs { "" } else { page_name(s) }
         let group = if label != last && s.columns == 0 { label.clone() } else { "" }
         last = label
         let icon = row.icon.clone()
@@ -90,7 +101,7 @@ priv fn render(s: State) needs { Native } {
     let status = panel_status(s, loading)
     let detail = s.detail.clone()
     if !loading && detail.is_empty() && s.rows.is_empty() {
-        detail = if !s.notice.is_empty() { s.notice.clone() } else if s.page == .Calculator { "Try 128 × 1.25" } else if s.page == .Clipboard && s.query.is_empty() { "No copied text yet" } else { "No results" }
+        detail = if !s.status.is_empty() { s.status.clone() } else if s.page == .Calculator { "Try 128 × 1.25" } else if s.page == .Clipboard && s.query.is_empty() { "No copied text yet" } else { "No results" }
     }
     Native.end(s.selected.to_u32(), status, action, detail, flag(loading))
 }
@@ -138,7 +149,8 @@ priv fn page_name(s: State) -> str {
         .Files => "Search Files"
         .Extensions => "Extensions"
         .Calculator => "Calculator"
-        .Arguments | .Plugin => s.plugin.clone()
+        .Plugin => if s.view.title.is_empty() { s.plugin.clone() } else { s.view.title.clone() }
+        .Arguments => s.plugin.clone()
     }
 }
 
