@@ -28,6 +28,20 @@ static NSString *keysText(NSMenuItem *item) {
     return [@[flags & NSEventModifierFlagControl ? @"⌃" : @"", flags & NSEventModifierFlagOption ? @"⌥" : @"", flags & NSEventModifierFlagShift ? @"⇧" : @"",
               flags & NSEventModifierFlagCommand ? @"⌘" : @"", names[key] ?: key.uppercaseString] componentsJoinedByString:@""];
 }
+/**
+ * number pressed with cmd, by key position so it works on every layout
+ *
+ * @param event key down
+ *
+ * @returns 1 to 9, or 0 when not a digit
+ */
+static NSInteger digit(NSEvent *event) {
+    static const unsigned short row[] = {kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9};
+    static const unsigned short pad[] = {kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3, kVK_ANSI_Keypad4, kVK_ANSI_Keypad5, kVK_ANSI_Keypad6, kVK_ANSI_Keypad7, kVK_ANSI_Keypad8, kVK_ANSI_Keypad9};
+    for (NSInteger i = 0; i < 9; i++)
+        if (event.keyCode == row[i] || event.keyCode == pad[i]) return i + 1;
+    return 0;
+}
 static BOOL matches(NSMenuItem *item, NSArray<NSString *> *words) {
     for (NSString *word in words)
         if ([item.title rangeOfString:word options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].location == NSNotFound) return NO;
@@ -45,6 +59,13 @@ static BOOL matches(NSMenuItem *item, NSArray<NSString *> *words) {
     NSButton *row = _buttons[index];
     shade(row, row.layer, 0.13);
     if (scroll) [row scrollRectToVisible:row.bounds];
+}
+- (void)choose:(NSInteger)number {
+    for (NSInteger i = 0; i < (NSInteger)_items.count; i++)
+        if (selectable(_items[i]) && !--number) {
+            emit((uint32_t)_items[i].tag);
+            return;
+        }
 }
 - (void)blink {
     [_caret.layer removeAllAnimations];
@@ -87,6 +108,10 @@ static BOOL matches(NSMenuItem *item, NSArray<NSString *> *words) {
     NSInteger count = _items.count;
     if (event.modifierFlags & NSEventModifierFlagCommand) {
         NSEventModifierFlags held = event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift);
+        if (held == NSEventModifierFlagCommand && digit(event)) {
+            [self choose:digit(event)];
+            return !app.events.count;
+        }
         if (_searchable && held == NSEventModifierFlagCommand && event.keyCode == kVK_Delete) {
             [self type:@""];
             return YES;
