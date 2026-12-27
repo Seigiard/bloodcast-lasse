@@ -203,7 +203,7 @@ static NSDate *dateFrom(id value) { return [value isKindOfClass:NSString.class] 
         row.subviews = @[button, line];
         return row;
     }
-    NSTextField *text = [NSTextField new];
+    NSTextField *text = [type isEqual:@"password"] ? [NSSecureTextField new] : [NSTextField new];
     text.identifier = name;
     text.delegate = self;
     text.font = [NSFont systemFontOfSize:13];
@@ -223,6 +223,11 @@ static NSDate *dateFrom(id value) { return [value isKindOfClass:NSString.class] 
     if ([type isEqual:@"text"]) {
         NSString *text = [value description] ?: @"";
         if (![[(NSTextField *)control stringValue] isEqual:text]) [(NSTextField *)control setStringValue:text];
+    } else if ([type isEqual:@"password"]) {
+        NSTextField *text = (NSTextField *)control;
+        BOOL filled = [field[@"filled"] boolValue];
+        if (!filled && text.stringValue.length) text.stringValue = @"";
+        text.placeholderString = filled ? @"••••••••" : field[@"placeholder"];
     } else if ([type isEqual:@"area"]) {
         NSTextView *text = ((NSScrollView *)control).documentView;
         NSString *next = [value description] ?: @"";
@@ -248,12 +253,15 @@ static NSArray *shape(NSArray<NSDictionary *> *fields) {
     return parts;
 }
 
-- (void)build {
+- (void)build:(BOOL)fresh {
     NSMutableDictionary *kept = [NSMutableDictionary new];
     NSResponder *active = self.window.firstResponder;
     NSString *focused = [active isKindOfClass:NSTextView.class] && ((NSTextView *)active).fieldEditor ? [(NSView *)((NSTextView *)active).delegate identifier] :
         [active isKindOfClass:NSView.class] ? [(NSView *)active identifier] : nil;
     NSRange range = [active isKindOfClass:NSTextView.class] ? [(NSTextView *)active selectedRange] : NSMakeRange(0, 0);
+    NSMutableDictionary<NSString *, NSString *> *typed = [NSMutableDictionary new];
+    for (NSString *name in _controls)
+        if ([_controls[name] isKindOfClass:NSSecureTextField.class] && !fresh) typed[name] = [(NSTextField *)_controls[name] stringValue];
     NSView *page = self.documentView;
     page.subviews = @[];
     _controls = [NSMutableDictionary new];
@@ -273,10 +281,10 @@ static NSArray *shape(NSArray<NSDictionary *> *fields) {
         NSTextField *title = label(field[@"title"] ?: @"", NSMakeRect(8, y + 5, labelWidth, 17), 13, NSFontWeightRegular, subdued());
         title.alignment = NSTextAlignmentRight;
         [page addSubview:title];
-        if (![field[@"id"] length] || [type isEqual:@"secret"] || [type isEqual:@"link"]) {
+        if (![field[@"id"] length] || [type isEqual:@"link"]) {
             NSTextField *text = [NSTextField wrappingLabelWithString:field[@"text"] ?: @""];
             text.font = [NSFont systemFontOfSize:13];
-            text.textColor = [type isEqual:@"secret"] ? subdued() : NSColor.labelColor;
+            text.textColor = NSColor.labelColor;
             CGFloat height = ceil([text.cell cellSizeForBounds:NSMakeRect(0, 0, controlWidth, 600)].height);
             text.frame = NSMakeRect(controlLeft, y + 5, controlWidth, height);
             [page addSubview:text];
@@ -286,6 +294,7 @@ static NSArray *shape(NSArray<NSDictionary *> *fields) {
         CGFloat height;
         NSView *control = [self control:field height:&height];
         control.frame = NSMakeRect(controlLeft, y, controlWidth, height);
+        if ([type isEqual:@"password"]) [(NSTextField *)control setStringValue:typed[name] ?: @""];
         kept[name] = control;
         [page addSubview:control];
         y += height;
@@ -319,11 +328,11 @@ static NSArray *shape(NSArray<NSDictionary *> *fields) {
 }
 
 - (void)show:(NSArray<NSDictionary *> *)fields {
-    BOOL same = !self.hidden && [shape(_fields) isEqual:shape(fields)];
-    if (self.hidden) [_revisions removeAllObjects];
+    BOOL fresh = self.hidden, same = !fresh && [shape(_fields) isEqual:shape(fields)];
+    if (fresh) [_revisions removeAllObjects];
     _fields = fields;
     self.hidden = NO;
-    if (!same) { [self build]; return; }
+    if (!same) { [self build:fresh]; return; }
     for (NSDictionary *field in fields) {
         [self fill:field];
         if ([field[@"error"] length]) _notes[field[@"id"]].stringValue = field[@"error"];
@@ -343,6 +352,8 @@ void showForm(NSArray *fields) {
     if (!form || form.hidden) return;
     form.hidden = YES;
     form.fields = nil;
+    for (NSView *control in form.controls.allValues)
+        if ([control isKindOfClass:NSSecureTextField.class]) [(NSTextField *)control setStringValue:@""];
 }
 
 BOOL formVisible(void) { return form && !form.hidden; }

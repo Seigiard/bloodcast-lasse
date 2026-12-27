@@ -29,6 +29,34 @@ function tokenStore(account, connect = openEntry) {
   };
 }
 
+// Password preferences. Saving fails loudly, because there is no plain text fallback.
+function secretStore(account, connect = openEntry) {
+  let known = account ? undefined : {};
+  const entry = () => connect(`${account}:preferences`);
+  return {
+    load() {
+      if (known) return known;
+      try {
+        const value = JSON.parse(entry().getPassword() ?? "{}");
+        known = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+      } catch {
+        known = {};
+      }
+      return known;
+    },
+    save(values) {
+      try {
+        if (!account) {}
+        else if (Object.keys(values).length) entry().setPassword(JSON.stringify(values));
+        else entry().deleteCredential();
+      } catch {
+        throw new Error("Couldn’t save to the system keyring. Unlock it and try again.");
+      }
+      known = values;
+    },
+  };
+}
+
 async function revoke({ revocationEndpoint, clientId, refreshToken, accessToken }) {
   if (!revocationEndpoint || !clientId) return;
   const url = new URL(revocationEndpoint);
@@ -41,4 +69,4 @@ async function revoke({ revocationEndpoint, clientId, refreshToken, accessToken 
   });
 }
 
-module.exports = { revoke, tokenStore };
+module.exports = { revoke, secretStore, tokenStore };

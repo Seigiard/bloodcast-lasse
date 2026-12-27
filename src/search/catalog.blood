@@ -29,6 +29,8 @@ priv struct Row {
     target_index: u32 = 0
     avatar: str = ""
     remote: bool = false
+    bar: bool = false
+    every: u64 = 0
     card: Card = Card {}
 }
 
@@ -49,6 +51,7 @@ priv struct Settings {
     extensions: bool = true
     pinned_notes: Vec<str> = []
     bindings: Vec<Binding> = []
+    background: Vec<str> = []
     encrypted: bool = false
     emoji: Vec<EmojiUse> = []
     skin_tone: u64 = 0

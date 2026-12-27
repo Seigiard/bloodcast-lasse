@@ -56,6 +56,9 @@ priv fn actions(s: State) -> Vec<str> {
         labels.push("Set Alias")
         labels.push("Set Hotkey")
     }
-    if row.kind == .Extension { labels.push("Configure Extension") }
+    if row.kind == .Extension {
+        labels.push("Configure Extension")
+        if s.settings.background.contains(row.id) { labels.push(stop_label(row)) }
+    }
     labels
 }

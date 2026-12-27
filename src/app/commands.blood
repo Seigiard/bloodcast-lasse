@@ -64,6 +64,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
         refresh(mut s)
         return
     }
+    if row.kind == .Extension && index != 0 && label == stop_label(row) { turn_off(mut s, row.id); refresh(mut s); return }
     if row.kind == .Snippet || row.kind == .Quicklink {
         if index == 0 { record_launch(mut s, row) }
         shortcut_action(mut s, row, label)
@@ -198,6 +199,7 @@ priv fn reload(mut s: State) needs { std.sys.Fs, std.sys.Env } {
     index_updates(mut s)
     read_shortcuts(mut s)
     discover(mut s)
+    s.schedule_at = 0
     refresh(mut s)
     if !s.bridge { toast(mut s, .Failure, "Extension host unavailable") }
 }

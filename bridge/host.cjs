@@ -1,7 +1,8 @@
 const { fork } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
-const { catalog } = require("./catalog.cjs");
+const { catalog, notes, notesFile } = require("./catalog.cjs");
 
 if (process.argv.length < 4) {
   console.error("Usage: bun bridge/bridge.cjs <extensions-root> <state-dir> [bundled-store]");
@@ -10,6 +11,8 @@ if (process.argv.length < 4) {
 const [root, state, bundled] = process.argv.slice(2).map((arg) => path.resolve(arg));
 const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 let active;
+let light = false;
+const others = new Map();
 let assistant;
 const { ask } = require("./assistant.cjs");
 const releases = require("./releases.cjs");
@@ -25,10 +28,7 @@ function stop() {
   child?.kill("SIGKILL");
 }
 
-function run(request) {
-  stop();
-  const command = catalog(root).get(request.id);
-  if (!command) return reply({ error: "Command not found.", done: true });
+function start(command, request) {
   const env = { ...process.env, NODE_ENV: "production" };
   delete env.BLOODCAST_OPENAI_KEY;
   delete env.BLOODCAST_ANTHROPIC_KEY;
@@ -37,9 +37,30 @@ function run(request) {
     stdio: ["ignore", "ignore", "ignore", "ipc"],
     env,
   });
+  child.send({
+    ...command, state: path.join(state, command.folder), args: request.args ?? {}, configure: request.configure === true,
+    light: request.light === true, remember: true, launchType: request.launchType, launchContext: request.launchContext,
+    fallbackText: request.fallbackText, pick: request.pick, right: request.right, live: request.live, aside: request.aside,
+  });
+  return child;
+}
+
+function run(request) {
+  stop();
+  const command = catalog(root).get(request.id);
+  if (!command) return reply({ error: "Command not found.", done: true });
+  light = request.light === true;
+  if (command.command.mode === "menu-bar" && !request.configure) {
+    saveBar(command, readBar(command) ?? "");
+    aside(command, request);
+    return reply({ done: true, message: "Updating the menu bar…", style: "quiet" });
+  }
+  const child = start(command, request);
   active = child;
   child.pending = true;
   child.on("message", (result) => {
+    if (result.topic === "launch") return launch(command, child, result);
+    if (result.topic === "subtitle") return saveNote(command, result.subtitle);
     if (child !== active) return;
     if (["toast", "detail", "confirm", "auth", "auth-open", "auth-close", "copy-file", "paste-file"].includes(result.topic)) return reply(result);
     child.pending = false;
@@ -53,7 +74,154 @@ function run(request) {
   }
   child.on("error", failed);
   child.on("exit", failed);
-  child.send({ ...command, state: path.join(state, command.folder), args: request.args ?? {}, configure: request.configure === true, light: request.light === true, remember: true });
+}
+
+// Commands that run without a page: menu bar items, scheduled runs and commands launched by another.
+function aside(command, request) {
+  const { id } = command.item;
+  const running = others.get(id);
+  if (running) {
+    if (request.launchType === "background") return;
+    running.kill("SIGKILL");
+  }
+  const child = start(command, { light, ...request, aside: true });
+  others.set(id, child);
+  const byUser = request.launchType !== "background";
+  const timer = setTimeout(() => child.kill("SIGKILL"), byUser ? 300_000 : 60_000);
+  function finish() {
+    clearTimeout(timer);
+    if (others.get(id) !== child) return;
+    others.delete(id);
+    child.kill("SIGKILL");
+    rest();
+  }
+  child.on("message", (result) => {
+    if (others.get(id) !== child) return;
+    switch (result.topic) {
+      case "launch": return launch(command, child, result);
+      case "subtitle": return saveNote(command, result.subtitle);
+      case "bar":
+        saveBar(command, result.view);
+        return reply({ topic: "bar", id, view: result.view });
+      case "configure":
+        return open(command, { configure: true });
+      case "confirm":
+      case "paste":
+      case "copy-file":
+      case "paste-file":
+        return byUser && reply({ ...result, id });
+      case "auth-open":
+      case "auth-close":
+        return;
+    }
+    const text = result.error || result.message;
+    if (byUser && text) reply({ topic: "notice", message: text, style: result.error ? "failure" : result.style });
+    if (result.done) finish();
+  });
+  child.on("error", finish);
+  child.on("exit", finish);
+}
+
+function rest() {
+  if (!others.size) reply({ topic: "rest" });
+}
+
+// Shows a command's page, replacing the one on screen. The old command gets a moment to finish its work.
+function open(command, request) {
+  const old = active;
+  active = undefined;
+  if (old) setTimeout(() => old.kill("SIGKILL"), 3000);
+  reply({ topic: "launch", id: command.item.id, title: command.item.title });
+  run({ light, ...request, id: command.item.id });
+}
+
+function launch(from, child, request) {
+  const answer = (result) => { if (child.connected) child.send({ op: "launched", ...result }); };
+  const foreign = Boolean(request.extensionName) && request.extensionName !== from.manifest.name;
+  const command = [...catalog(root).values()].find(({ folder, manifest, command }) => command.name === request.name && (foreign
+    ? manifest.name === request.extensionName && [manifest.owner, manifest.author].includes(request.owner)
+    : folder === from.folder));
+  if (!command) return answer({ error: "That command isn’t installed." });
+  if (foreign) {
+    const file = path.join(state, from.folder, "opens.json");
+    const known = saved(file) ?? [];
+    if (!known.includes(command.item.id)) {
+      if (!request.allowed) return answer({ foreign: command.item.title });
+      write(file, JSON.stringify([...known, command.item.id]));
+    }
+  }
+  const { mode } = command.command;
+  const background = request.type === "background";
+  if (background && mode === "view") return answer({ error: "Commands with a page can’t run in the background." });
+  if (background && mode === "menu-bar" && readBar(command) === undefined) return answer({ error: "That command isn’t in the menu bar." });
+  const next = {
+    args: request.args, launchContext: request.launchContext, fallbackText: request.fallbackText,
+    launchType: background ? "background" : "userInitiated",
+  };
+  answer({});
+  if (mode === "view") return open(command, next);
+  if (mode === "menu-bar") saveBar(command, readBar(command) ?? "");
+  aside(command, next);
+}
+
+const barFile = ({ folder, command }) => path.join(state, folder, "menu-bar", `${command.name}.json`);
+
+function readBar(command) {
+  try { return fs.readFileSync(barFile(command), "utf8"); } catch { return undefined; }
+}
+
+function saved(file) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; }
+}
+
+function write(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, text, { mode: 0o600 });
+}
+
+function saveBar(command, view) {
+  if (view !== readBar(command)) write(barFile(command), view);
+}
+
+function saveNote({ folder, command, item }, subtitle) {
+  const known = notes(state, folder);
+  if ((known[command.name] ?? "") !== subtitle) write(notesFile(state, folder), JSON.stringify({ ...known, [command.name]: subtitle || undefined }));
+  reply({ topic: "subtitle", id: item.id, text: subtitle || item.subtitle });
+}
+
+function listed() {
+  return Array.from(catalog(root).values(), ({ item, folder, command }) => {
+    const note = notes(state, folder)[command.name];
+    return typeof note === "string" && note ? { ...item, note } : item;
+  });
+}
+
+// Menu bar items and scheduled runs, by command id.
+function background(request) {
+  const command = catalog(root).get(request.id);
+  light = request.light === true;
+  switch (command && request.op) {
+    case "restore": {
+      const view = readBar(command);
+      if (view === undefined) aside(command, {});
+      else if (view) reply({ topic: "bar", id: request.id, view });
+      break;
+    }
+    case "forget":
+      others.get(request.id)?.kill("SIGKILL");
+      fs.rmSync(barFile(command), { force: true });
+      break;
+    case "refresh":
+      aside(command, { launchType: request.user ? "userInitiated" : "background" });
+      break;
+    case "pick":
+      aside(command, { pick: request.key, right: request.right });
+      break;
+    // Keeps a menu up to date while it's open. The app gives each open menu a bridge of its own.
+    case "live":
+      aside(command, { live: true });
+  }
+  rest();
 }
 
 input.on("line", (line) => {
@@ -83,7 +251,7 @@ input.on("line", (line) => {
           .catch(() => reply({ topic: "ocr", error: "Text recognition failed." }));
         return;
       case "list":
-        return reply({ items: Array.from(catalog(root).values(), ({ item }) => item) });
+        return reply({ items: listed() });
       case "market":
         return market.search(request);
       case "market-images":
@@ -107,6 +275,12 @@ input.on("line", (line) => {
           .catch(() => reply({ topic: "store", error: "Couldn’t read the extension store." }));
       case "run":
         return run(request);
+      case "restore":
+      case "forget":
+      case "refresh":
+      case "pick":
+      case "live":
+        return background(request);
       case "close":
         stop();
         return reply({ done: true });
@@ -114,7 +288,7 @@ input.on("line", (line) => {
       case "more":
       case "confirm":
       case "auth":
-        active?.send(request);
+        (request.id ? others.get(request.id) : active)?.send(request);
         return;
       case "search":
       case "action":
@@ -135,7 +309,11 @@ input.on("line", (line) => {
 
 input.on("close", () => {
   market.stop();
+  for (const child of others.values()) child.kill("SIGKILL");
   if (active?.pending) setTimeout(stop, 5000).unref();
   else stop();
 });
-process.on("exit", stop);
+process.on("exit", () => {
+  stop();
+  for (const child of others.values()) child.kill("SIGKILL");
+});

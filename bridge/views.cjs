@@ -169,7 +169,7 @@ function rows(screen, assets, markup, navigation) {
   }
   if (!grid && props.isShowingDetail) view.split = true;
   if (props.pagination?.hasMore) view.more = true;
-  const snapshot = { items, rows, groups, detail, view, title, details, placeholder: text(props.searchBarPlaceholder) };
+  const snapshot = { secret: props.secret, items, rows, groups, detail, view, title, details, placeholder: text(props.searchBarPlaceholder) };
   if (accessory) {
     const choices = options(accessory);
     const value = accessory.props.value ?? choices[0]?.value;
@@ -220,7 +220,7 @@ function createViews(api, send, fail) {
     Object.assign(screen, { actions, ids, details });
     if (view && details) view.detail = view.split ? detailView(details[selected], markup, pageKey(screen)) : undefined;
     send({
-      ...snapshot, view: view && JSON.stringify(view), selected, depth: stack.length - 1, input: screen.text,
+      ...snapshot, view: view && JSON.stringify(view), selected, depth: stack.length - 1, input: snapshot.secret ? "" : screen.text,
       message, style, error, done,
     });
     if (details) announce(screen, props, view.items.length ? screen.selected : null);

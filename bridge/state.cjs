@@ -1,5 +1,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { secretStore } = require("./tokens.cjs");
+
+function sensitive(name) {
+  return /pass(word|phrase|wd)|secret|(api|private)[-_ ]?key|(access|refresh|auth)[-_ ]?token|^token$/i.test(name);
+}
 
 function read(file) {
   if (!fs.existsSync(file)) return {};
@@ -30,7 +35,9 @@ function store(file) {
   };
 }
 
-function preferenceData({ state, manifest, command }) {
+function preferenceData(context) {
+  const { state, manifest, command } = context;
+  const secrets = context.secrets ??= secretStore(context.remember ? context.folder : undefined);
   const file = path.join(state, "preferences.json");
   const settings = read(file);
   const overrides = settings.$commands?.[command.name] ?? {};
@@ -42,15 +49,35 @@ function preferenceData({ state, manifest, command }) {
       const fallback = field.default ?? (field.type === "checkbox" ? false : field.data?.[0]?.value);
       const base = Object.hasOwn(settings, name) ? settings[name] : fallback;
       const override = Object.hasOwn(overrides, name) ? overrides[name] : undefined;
-      const value = scope === "command" ? override ?? base : base;
-      fields.push({ ...field, scope, id: `${scope}:${name}`, value, resolved: override ?? base });
+      const plain = scope === "command" ? override ?? base : base;
+      const secret = field.type === "password" || (["textfield", undefined].includes(field.type) && (sensitive(name) || sensitive(field.title)));
+      const key = scope === "command" ? `command:${command.name}:${name}` : `extension:${name}`;
+      const kept = secret ? secrets.load()[key] : undefined;
+      fields.push({
+        ...field, scope, id: `${scope}:${name}`, value: kept ?? plain, resolved: kept ?? override ?? base,
+        secret: secret || undefined, key,
+      });
     }
   }
   function save(values) {
     const current = store(file);
     const next = current.all();
-    for (const { id, name, scope, value } of fields) {
-      if (!Object.hasOwn(values, id) || values[id] === value || (value == null && values[id] === "")) continue;
+    const changed = fields.filter(({ secret, id, value }) => secret && values[id] !== undefined && values[id] !== (value ?? ""));
+    if (changed.length) {
+      const kept = { ...secrets.load() };
+      for (const { id, key, name, scope } of changed) {
+        if (values[id]) kept[key] = values[id];
+        else delete kept[key];
+        if (scope === "extension") delete next[name];
+        else if (next.$commands?.[command.name]) {
+          const { [name]: _, ...rest } = next.$commands[command.name];
+          next.$commands = { ...next.$commands, [command.name]: rest };
+        }
+      }
+      secrets.save(kept);
+    }
+    for (const { id, name, scope, value, secret } of fields) {
+      if (secret || !Object.hasOwn(values, id) || values[id] === value || (value == null && values[id] === "")) continue;
       if (scope === "extension") {
         next[name] = values[id];
       } else {

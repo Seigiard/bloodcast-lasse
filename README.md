@@ -37,9 +37,12 @@ Extensions run as you, not in a sandbox, so only install ones you trust.
 | Actions and filters | Yes, with the extension's own shortcuts | Yes, without its shortcuts |
 | Toasts and confirmations | Yes | Yes |
 | Settings, storage, copying text and files | Yes | Yes |
+| Password fields | Yes, saved in your Keychain | Yes, saved in your keyring |
+| Menu bar commands | Yes | No, same as Raycast on Windows |
+| Background refresh and opening other commands | Yes | Yes |
 | Signing in, like Linear and GitHub | Brand new and barely tested | Mostly not yet |
 
-Not yet: menu bar commands, password fields, Raycast AI, reading selected text, opening one command from another, background refresh, and extensions that need Swift or Rust helpers.
+Not yet: Raycast AI, reading selected text, and extensions that need Swift or Rust helpers.
 
 The [bridge notes](bridge/README.md) have the details.
 

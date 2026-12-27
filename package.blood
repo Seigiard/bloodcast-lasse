@@ -17,6 +17,7 @@ Package {
                 "native/macos/Markdown.m",
                 "native/macos/Extension.m",
                 "native/macos/Form.m",
+                "native/macos/MenuBar.m",
                 "native/macos/Dialogs.m",
                 "native/macos/Settings.m",
                 "native/macos/Onboarding.m",

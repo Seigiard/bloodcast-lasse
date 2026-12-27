@@ -51,6 +51,7 @@ priv fn render(s: State) needs { Native } {
     let compact = is_compact(s)
     Native.compact(flag(compact))
     Native.view(if s.page == .Plugin { s.view.data } else { "" })
+    Native.masked(flag(s.page == .Plugin && s.view.secret))
     let filter = if s.page == .Home && s.filter == 0 && std.os.target() is .MacOs { "Ask AI" } else { filter_label(s) }
     Native.begin(flag(s.settings.light), flag(s.settings.glass), navigation_depth(s), s.query, placeholder(s), filter)
     if s.page == .Plugin && s.columns > 0 {

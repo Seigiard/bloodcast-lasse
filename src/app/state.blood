@@ -111,6 +111,13 @@ priv struct State {
     file_pending: str = ""
     file_paste: bool = false
     binding_cleanup: bool = false
+    // Commands in the menu bar or on a schedule. `tasks` is set while the bridge works on them.
+    tasks: bool = false
+    bars: Vec<Bar> = []
+    shown_bars: Vec<str> = []
+    due: Map<str, u64> = Map.new()
+    schedule_at: u64 = 0
+    summoned: bool = false
     auth: bool = false
     auth_url: str = ""
     auth_scheme: str = ""

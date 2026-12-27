@@ -1,10 +1,6 @@
 const { createElement: h, useState, useImperativeHandle } = require("react");
 
-const unsupportedSecret = "Secure input is not supported. No password was collected.";
-
-function sensitive(name) {
-  return /pass(word|phrase|wd)|secret|(api|private)[-_ ]?key|(access|refresh|auth)[-_ ]?token|^token$/i.test(name);
-}
+const dots = "••••••••";
 
 function field(kind) {
   return function Field({ ref, value, defaultValue, onChange, ...props }) {
@@ -55,6 +51,11 @@ function initialValue({ kind, value }, choices) {
   }
 }
 
+// A saved password stays out of the form. Leaving the field alone keeps it, and emptying it removes it.
+function keepsSaved({ saved, value }) {
+  return Boolean(saved && value === undefined);
+}
+
 function format(value, props) {
   if (value instanceof Date) return value.toISOString().slice(0, props.type === "date" ? 10 : undefined);
   if (Array.isArray(value)) return value.join("\n");
@@ -66,7 +67,8 @@ function editRow(title, subtitle, onAction, actionTitle = "Apply") {
 }
 
 function Editor({ props, title, value, accept, notify }) {
-  const [draft, setDraft] = useState(format(value, props));
+  const secret = props.kind === "password";
+  const [draft, setDraft] = useState(secret ? "" : format(value, props));
   const apply = () => {
     let next = draft;
     if (props.kind === "files") next = draft.split("\n").filter(Boolean);
@@ -79,8 +81,8 @@ function Editor({ props, title, value, accept, notify }) {
     accept(next);
   };
   return h("list", {
-    filtering: false, navigationTitle: title, searchBarPlaceholder: props.placeholder || title, onSearchTextChange: setDraft,
-  }, editRow(`Apply ${title}`, draft || "Empty", apply));
+    filtering: false, secret, navigationTitle: title, searchBarPlaceholder: props.placeholder || title, onSearchTextChange: setDraft,
+  }, editRow(`Apply ${title}`, draft && secret ? dots : draft || "Empty", apply));
 }
 
 function Picker({ props, title, choices, value, accept }) {
@@ -109,20 +111,16 @@ function accessoryAction(node, { push, pop }) {
   return { title, onAction: () => push(h(Picker, { props, title, choices, value, accept })) };
 }
 
-function restricted({ kind, id, title, label }) {
-  return kind === "password" || sensitive(id) || sensitive(title || label || id);
-}
-
 function formView(root, markup, revisions) {
   return root.children.filter(({ type }) => type !== "panel").map(({ type, props, children }) => {
     if (type !== "field") return { kind: type, title: props.title, text: props.text };
     const { id, kind, title, info, error } = props;
-    if (restricted(props)) return { kind: "secret", id, title: title || props.label || id, text: unsupportedSecret };
     const node = { children };
     const choices = options(node);
     const value = initialValue(props, choices);
     return {
-      id, kind, title, info, error, value, revision: revisions[id], label: props.label,
+      id, kind, title, info, error, revision: revisions[id], label: props.label,
+      ...(kind === "password" ? { filled: Boolean(value || keepsSaved(props)) } : { value }),
       placeholder: props.placeholder, focus: props.autoFocus, type: props.type, min: props.min, max: props.max,
       multiple: props.allowMultipleSelection ?? true, files: props.canChooseFiles ?? true,
       folders: props.canChooseDirectories ?? false, hidden: props.showHiddenFiles ?? false,
@@ -133,7 +131,7 @@ function formView(root, markup, revisions) {
 
 function changeField(root, { id, event, value }) {
   const node = root?.children.find(({ type, props }) => type === "field" && props.id === id);
-  if (!node || restricted(node.props)) return;
+  if (!node) return;
   const { kind, min, max, commit, onBlur, onFocus } = node.props;
   const present = initialValue(node.props, options(node));
   if (event === "focus") return onFocus?.({ type: "focus", target: { id, value: present } });
@@ -156,16 +154,11 @@ function formRows(root, actions, add, { push, pop, notify }) {
     const props = node.props;
     const { id, kind, label, onBlur, onFocus, commit } = props;
     const title = props.title || label || id;
-    if (restricted(props)) {
-      problem = unsupportedSecret;
-      add(id, title, unsupportedSecret, "", [{ title: "Unavailable", onAction: () => notify(unsupportedSecret) }]);
-      continue;
-    }
     const choices = options(node);
     const value = initialValue(props, choices);
-    values[id] = value;
+    values[id] = keepsSaved(props) ? undefined : value;
     if (props.error) problem ||= `${title}: ${props.error}`;
-    if (props.required && (value == null || value === "" || value.length === 0)) problem ||= `${title} is required.`;
+    if (props.required && !keepsSaved(props) && (value == null || value === "" || value.length === 0)) problem ||= `${title} is required.`;
     const event = (type, value) => ({ type, target: { id, value } });
     const edit = () => {
       onFocus?.(event("focus", value));
@@ -177,9 +170,9 @@ function formRows(root, actions, add, { push, pop, notify }) {
       if (kind === "check") return accept(!value);
       const picker = kind === "choice" || kind === "tags";
       push(h(picker ? Picker : Editor, { props, title, value, choices, accept, notify }),
-        picker ? "" : format(value, props));
+        picker || kind === "password" ? "" : format(value, props));
     };
-    let subtitle = format(value, props);
+    let subtitle = kind === "password" ? (value || keepsSaved(props) ? dots : "") : format(value, props);
     if (kind === "check") subtitle = [label !== title && label, value ? "On" : "Off"].filter(Boolean).join(" · ");
     if (kind === "choice" || kind === "tags") {
       const selected = kind === "choice" ? [value] : value;
@@ -200,4 +193,4 @@ function formRows(root, actions, add, { push, pop, notify }) {
     .map(({ props }) => [props.title, props.text].filter(Boolean).join(": ")).join("\n\n");
 }
 
-module.exports = { Form, SubmitForm, accessoryAction, changeField, formRows, formView, options, sensitive };
+module.exports = { Form, SubmitForm, accessoryAction, changeField, formRows, formView, options };

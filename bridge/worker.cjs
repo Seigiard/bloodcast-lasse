@@ -68,9 +68,7 @@ const unsupported = {
   getSelectedFinderItems: missing("Unable to get selected Finder items."),
   getFrontmostApplication: missing("Unable to get the frontmost application."),
   getDefaultApplication: missing("Unable to get the default application."),
-  launchCommand: missing("Launching other commands isn’t supported."),
   getApplications: async () => [],
-  updateCommandMetadata: async () => {},
   captureException() {},
   AI: { ask: missing("Raycast AI isn’t available."), Model: {}, Creativity: {} },
 };
@@ -92,17 +90,41 @@ async function start(context) {
   const environment = {
     assetsPath: assets, supportPath: state, commandName: command.name,
     extensionName: manifest.name ?? context.folder, commandMode: command.mode,
-    isDevelopment: false, theme: context.light ? "light" : "dark", appearance: context.light ? "light" : "dark", launchType: "userInitiated",
+    isDevelopment: false, theme: context.light ? "light" : "dark", appearance: context.light ? "light" : "dark", launchType: context.launchType ?? "userInitiated",
     canAccess: () => false, raycastVersion: "0.0.0",
   };
-  const props = { arguments: args, launchType: environment.launchType };
+  const props = {
+    arguments: args, launchType: environment.launchType, launchContext: context.launchContext, fallbackText: context.fallbackText,
+  };
   let answer;
   let returned;
-  process.on("message", ({ op, accepted, url }) => {
+  let launched;
+  process.on("message", (message) => {
+    const { op, accepted, url } = message;
     if (op === "confirm") answer?.(accepted === true);
     if (op === "auth") returned?.(url);
+    if (op === "launched") launched?.(message);
   });
+  async function launchCommand({ name, type, extensionName, ownerOrAuthorName, arguments: args, context: launchContext, fallbackText }) {
+    const ask = (allowed) => {
+      process.send({
+        topic: "launch", name, extensionName, owner: ownerOrAuthorName, type, args, launchContext, fallbackText, allowed,
+      });
+      return new Promise((resolve) => { launched = resolve; });
+    };
+    let reply = await ask();
+    if (reply.foreign) {
+      const allowed = await api.confirmAlert({
+        title: `Open ${reply.foreign}?`, message: `${manifest.title ?? context.folder} wants to open a command from another extension.`,
+        primaryAction: { title: "Open" },
+      });
+      if (!allowed) throw new Error("The command wasn’t opened.");
+      reply = await ask(true);
+    }
+    if (reply.error) throw new Error(reply.error);
+  }
   function signIn(url, scheme) {
+    if (context.aside) return Promise.resolve("");
     returned?.("");
     return new Promise((resolve) => {
       returned = resolve;
@@ -113,6 +135,7 @@ async function start(context) {
   let style;
   let live;
   const notify = (text, kind) => {
+    if (environment.launchType === "background") return;
     if (views) return views.notify(text, kind);
     message = text;
     style = kind;
@@ -156,7 +179,10 @@ async function start(context) {
     Image: { Mask: { Circle: "circle", RoundedRectangle: "roundedRectangle" } },
     Keyboard: { Shortcut: { Common: shortcuts } },
     Alert: { ActionStyle: { Default: "default", Cancel: "cancel", Destructive: "destructive" } },
-    LaunchType: { UserInitiated: environment.launchType, Background: "background" },
+    LaunchType: { UserInitiated: "userInitiated", Background: "background" },
+    MenuBarExtra: require("./bars.cjs").MenuBarExtra,
+    launchCommand,
+    updateCommandMetadata: async ({ subtitle } = {}) => { process.send({ topic: "subtitle", subtitle: subtitle == null ? "" : String(subtitle) }); },
     showHUD: async (title) => notify(String(title)),
     Toast,
     async showToast(style, title, description) {
@@ -167,6 +193,7 @@ async function start(context) {
     closeMainWindow: async () => {},
     popToRoot: async () => {},
     async confirmAlert({ title, message = "", primaryAction, dismissAction }) {
+      if (environment.launchType === "background") return false;
       process.send({
         topic: "confirm", title: String(title), message: String(message),
         text: primaryAction?.title ?? "Confirm", style: primaryAction?.style,
@@ -177,12 +204,20 @@ async function start(context) {
     },
   };
   const createViews = () => require("./views.cjs")(api, process.send.bind(process), fail);
+  const bar = command.mode === "menu-bar" && !context.configure;
+  if (bar) {
+    // Shared code can name these components even though only the menu bar is drawn.
+    const { closeMainWindow, popToRoot } = api;
+    createViews();
+    Object.assign(api, { closeMainWindow, popToRoot });
+  }
   let views = command.mode === "view" || context.configure ? createViews() : null;
   function preferences() {
     return require("./preferences.cjs").configure(context, api);
   }
   if (context.configure) return views.start(preferences(), {});
   api.openExtensionPreferences = api.openCommandPreferences = async () => {
+    if (context.aside) return process.send({ topic: "configure" });
     if (views) views.push(require("react").createElement(preferences()));
     else {
       views = createViews();
@@ -196,6 +231,11 @@ async function start(context) {
     return fail("Could not load command. Check its source, dependencies and supported APIs.");
   }
   if (views) return views.start(Command, props);
+  if (bar) {
+    return require("./bars.cjs").createBar(api, process.send.bind(process), fail,
+      { fallbackIcon: command.icon ?? manifest.icon, live: context.live, right: context.right })
+      .start(require("react").createElement(Command, props), context.pick);
+  }
   await Command(props);
   clearTimeout(live);
   if (!views) process.send({ message, style: style === "animated" ? undefined : style, done: true });

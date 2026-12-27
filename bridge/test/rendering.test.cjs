@@ -116,7 +116,8 @@ test("form fields keep their revision, validate and submit native values", { tim
     }`);
   const first = await form.run();
   assert.equal(first.form, true);
-  assert.deepEqual(first.view.fields.map(({ kind }) => kind), ["text", "tags", "date", "separator", "secret"]);
+  assert.deepEqual(first.view.fields.map(({ kind }) => kind), ["text", "tags", "date", "separator", "password"]);
+  assert.equal(first.view.fields[4].filled, true);
   assert.doesNotMatch(JSON.stringify(first), /must-not-appear/);
   const field = (id, event, value, revision = 1) => form.send({ op: "field", id, event, value, revision });
   assert.equal((await field("name", "blur")).view.fields[0].error, "Required");

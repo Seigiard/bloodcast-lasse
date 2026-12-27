@@ -1,0 +1,172 @@
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createInterface } = require("node:readline");
+const test = require("node:test");
+const bridge = require("./bridge.cjs");
+
+const mac = { skip: process.platform !== "darwin", timeout: 10000 };
+
+function fixture(t, extensions) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-background-"));
+  const root = path.join(dir, "extensions");
+  const state = path.join(dir, "state");
+  for (const [folder, { manifest, ...sources }] of Object.entries(extensions)) {
+    const src = path.join(root, folder, "src");
+    fs.mkdirSync(src, { recursive: true });
+    for (const [file, source] of Object.entries(sources)) fs.writeFileSync(path.join(src, file), source);
+    fs.writeFileSync(path.join(root, folder, "package.json"), JSON.stringify({ name: folder, title: folder, author: "tester", ...manifest }));
+  }
+  const host = spawn(bridge.command, bridge.args(root, state), { cwd: dir, stdio: ["pipe", "pipe", "inherit"] });
+  const lines = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
+  t.after(() => { host.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const send = (request) => host.stdin.write(`${JSON.stringify(request)}\n`);
+  async function until(accept) {
+    for (;;) {
+      const { value, done } = await lines.next();
+      assert.ok(!done, "host stopped");
+      const reply = JSON.parse(value);
+      if (accept(reply)) return reply;
+    }
+  }
+  const topic = (name) => until((reply) => reply.topic === name);
+  const bar = async () => { const { view, id } = await topic("bar"); return { id, ...(view ? JSON.parse(view) : { gone: true }) }; };
+  return { state, send, until, topic, bar };
+}
+
+const counter = `
+  import { useEffect, useState } from "react";
+  import { LocalStorage, MenuBarExtra, environment, launchCommand, showHUD, Icon } from "@raycast/api";
+  export default function Command() {
+    const [count, setCount] = useState();
+    useEffect(() => { LocalStorage.getItem("count").then((value) => setCount(Number(value ?? 0))); }, []);
+    const add = async () => { await LocalStorage.setItem("count", count + 1); setCount(count + 1); };
+    return <MenuBarExtra isLoading={count === undefined} title={String(count) + environment.launchType[0]} icon={Icon.Clock} tooltip="Counter">
+      <MenuBarExtra.Item title="Plain"/>
+      <MenuBarExtra.Section title="Change">
+        <MenuBarExtra.Item title="Add" shortcut={{ modifiers: ["cmd"], key: "a" }} onAction={add}
+          alternate={<MenuBarExtra.Item title="Say" onAction={() => showHUD("Hello")}/>}/>
+      </MenuBarExtra.Section>
+      <MenuBarExtra.Section/>
+      <MenuBarExtra.Submenu title="More"><MenuBarExtra.Item title="Open" onAction={() => launchCommand({ name: "page", type: "userInitiated", context: { from: "bar" } })}/></MenuBarExtra.Submenu>
+    </MenuBarExtra>;
+  }`;
+const page = `
+  import { Detail } from "@raycast/api";
+  export default ({ launchContext, arguments: args }) => <Detail markdown={"from " + launchContext?.from + " " + (args?.word ?? "")}/>;`;
+const commands = [{ name: "counter", title: "Counter", mode: "menu-bar", interval: "10m" }, { name: "page", title: "Page", mode: "view" }];
+
+test("menu bar commands describe their menu, run actions and come back after a restart", mac, async (t) => {
+  const { state, send, until, topic, bar } = fixture(t, { sample: { "counter.tsx": counter, "page.tsx": page, manifest: { commands } } });
+  send({ op: "list" });
+  assert.deepEqual((await until((reply) => reply.items)).items.map(({ mode, interval }) => [mode, interval]), [["menu-bar", 600], ["view", undefined]]);
+  send({ op: "run", id: "sample/counter" });
+  assert.ok((await until((reply) => reply.done)).done);
+  let shown = await bar();
+  while (!shown.title.startsWith("0")) shown = await bar();
+  assert.equal(shown.title, "0u");
+  assert.deepEqual(shown.image, { symbol: "Clock" });
+  assert.deepEqual(shown.items.map(({ kind, title }) => title ?? kind), ["Plain", "separator", "Change", "Add", "separator", "More"]);
+  const [plain, , , add, , more] = shown.items;
+  assert.equal(plain.key, undefined);
+  assert.deepEqual(add.shortcut, { key: "a", modifiers: ["cmd"] });
+  await topic("rest");
+  send({ op: "pick", id: "sample/counter", key: add.key });
+  while (!shown.title.startsWith("1")) shown = await bar();
+  await topic("rest");
+  send({ op: "pick", id: "sample/counter", key: add.alternate.key });
+  assert.equal((await topic("notice")).message, "Hello");
+  await topic("rest");
+  send({ op: "restore", id: "sample/counter" });
+  assert.match((await bar()).title, /^1/);
+  await topic("rest");
+  send({ op: "refresh", id: "sample/counter" });
+  while (shown.title !== "1b") shown = await bar();
+  await topic("rest");
+  send({ op: "pick", id: "sample/counter", key: more.items[0].key });
+  assert.equal((await topic("launch")).id, "sample/page");
+  assert.match((await until((reply) => reply.view && !reply.topic)).detail, /from bar/);
+  send({ op: "forget", id: "sample/counter" });
+  await topic("rest");
+  assert.ok(!fs.existsSync(path.join(state, "sample", "menu-bar", "counter.json")));
+});
+
+test("a menu bar command that shows nothing leaves the menu bar", mac, async (t) => {
+  const { send, topic, bar } = fixture(t, { sample: {
+    "empty.tsx": "export default () => null;", manifest: { commands: [{ name: "empty", title: "Empty", mode: "menu-bar" }] },
+  } });
+  send({ op: "run", id: "sample/empty" });
+  assert.equal((await bar()).gone, true);
+  await topic("rest");
+});
+
+const scripts = {
+  "refresh.ts": `
+    import { environment, updateCommandMetadata, showHUD } from "@raycast/api";
+    export default async () => { await showHUD("quiet please"); await updateCommandMetadata({ subtitle: "Ran in " + environment.launchType }); };`,
+  "caller.ts": `
+    import { launchCommand, LaunchType, LocalStorage, showHUD } from "@raycast/api";
+    export default async function Command({ arguments: { name, type, extensionName } }) {
+      try {
+        await launchCommand({ name, type, extensionName, ownerOrAuthorName: extensionName && "tester", arguments: { word: "hi" }, context: { from: "caller" } });
+        await LocalStorage.setItem("after", "yes");
+        await showHUD("opened");
+      } catch (error) { await showHUD(error.message); }
+    }`,
+  "page.tsx": page,
+  manifest: { commands: [
+    { name: "refresh", title: "Refresh", mode: "no-view", interval: "1s" }, { name: "caller", title: "Caller", mode: "no-view" },
+    { name: "page", title: "Page", mode: "view" }, { name: "bar", title: "Bar", mode: "menu-bar" },
+  ] },
+};
+
+test("scheduled commands run quietly beside the open page and update their subtitle", { timeout: 10000 }, async (t) => {
+  const { send, until, topic } = fixture(t, { sample: scripts });
+  send({ op: "run", id: "sample/page" });
+  await until((reply) => reply.view);
+  send({ op: "refresh", id: "sample/refresh" });
+  const seen = [];
+  await until((reply) => { seen.push(reply); return reply.topic === "rest"; });
+  assert.deepEqual(seen.map(({ topic }) => topic), ["subtitle", "rest"]);
+  assert.equal(seen[0].text, "Ran in background");
+  send({ op: "list" });
+  const [refresh] = (await until((reply) => reply.items?.[0]?.mode)).items;
+  assert.deepEqual([refresh.interval, refresh.note], [10, "Ran in background"]);
+  send({ op: "search", text: "" });
+  assert.ok((await until((reply) => reply.view)).view);
+});
+
+test("commands open others with arguments and context, and finish what they were doing", { timeout: 10000 }, async (t) => {
+  const { state, send, until, topic } = fixture(t, { sample: scripts });
+  const call = (args) => send({ op: "run", id: "sample/caller", args });
+  call({ name: "page", type: "userInitiated" });
+  assert.deepEqual(await topic("launch"), { topic: "launch", id: "sample/page", title: "Page" });
+  assert.match((await until((reply) => reply.view)).detail, /from caller hi/);
+  const saved = path.join(state, "sample", "storage.json");
+  while (!fs.existsSync(saved)) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(JSON.parse(fs.readFileSync(saved, "utf8")).after, "yes");
+  call({ name: "missing", type: "userInitiated" });
+  assert.match((await until((reply) => reply.message)).message, /isn’t installed/);
+  call({ name: "page", type: "background" });
+  assert.match((await until((reply) => reply.message)).message, /background/);
+  call({ name: "refresh", type: "background" });
+  assert.equal((await topic("subtitle")).text, "Ran in background");
+});
+
+test("opening another extension's command asks once", { timeout: 10000 }, async (t) => {
+  const { send, until, topic } = fixture(t, { sample: scripts, other: { "page.tsx": page, manifest: { commands: [{ name: "page", title: "Elsewhere", mode: "view" }] } } });
+  const call = () => send({ op: "run", id: "sample/caller", args: { name: "page", type: "userInitiated", extensionName: "other" } });
+  call();
+  assert.match((await topic("confirm")).title, /Elsewhere/);
+  send({ op: "confirm", accepted: false });
+  assert.match((await until((reply) => reply.message && !reply.topic)).message, /wasn’t opened/);
+  call();
+  await topic("confirm");
+  send({ op: "confirm", accepted: true });
+  assert.equal((await topic("launch")).id, "other/page");
+  await until((reply) => reply.view);
+  call();
+  assert.equal((await until((reply) => ["confirm", "launch"].includes(reply.topic))).topic, "launch");
+});

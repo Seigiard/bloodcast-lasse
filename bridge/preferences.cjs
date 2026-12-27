@@ -1,6 +1,5 @@
 const { createElement: h } = require("react");
 const { preferenceData } = require("./state.cjs");
-const { sensitive } = require("./forms.cjs");
 const { revoke, tokenStore } = require("./tokens.cjs");
 
 function configure(context, api) {
@@ -10,12 +9,15 @@ function configure(context, api) {
     textfield: Form.TextField, textarea: Form.TextArea, checkbox: Form.Checkbox,
     dropdown: Form.Dropdown, file: Form.TextField, directory: Form.TextField,
   };
-  const editable = fields.filter(({ type, name, title }) =>
-    Object.hasOwn(controls, type ?? "textfield") && !sensitive(name) && !sensitive(title));
+  const editable = fields.filter(({ type, secret }) => secret || Object.hasOwn(controls, type ?? "textfield"));
   return function Preferences() {
     const { pop } = useNavigation();
     async function submit(values) {
-      save(values);
+      try {
+        save(values);
+      } catch (error) {
+        return api.showToast({ style: api.Toast.Style.Failure, title: error.message });
+      }
       await api.showHUD("Preferences saved");
       pop();
     }
@@ -35,17 +37,18 @@ function configure(context, api) {
     const action = (editable.length || logouts.length) && h(ActionPanel, null,
       editable.length ? h(Action.SubmitForm, { title: "Save Preferences", onSubmit: submit }) : null, logouts);
     const rows = editable.map((field) => {
-      const { id, title, name, type, scope, placeholder, description, label, value, required } = field;
-      const control = controls[type ?? "textfield"];
+      const { id, title, name, type, scope, placeholder, description, label, value, required, secret } = field;
+      const control = secret ? Form.PasswordField : controls[type ?? "textfield"];
       const options = field.data?.map(({ title, value }) => h(Form.Dropdown.Item, { key: value, title, value }));
       const caption = title || label || name;
       return h(control, {
         key: id, id, title: scope === "command" ? `${caption} · Command` : caption,
-        placeholder, label, info: description, defaultValue: value, required,
+        placeholder, label, info: description, required,
+        ...(secret ? { saved: Boolean(value) } : { defaultValue: value }),
       }, options);
     });
     if (editable.length !== fields.length) {
-      rows.push(h(Form.Description, { key: "unsupported", text: "Passwords, secrets and unsupported preference types cannot be edited here." }));
+      rows.push(h(Form.Description, { key: "unsupported", text: "Some preferences of this extension can’t be edited here." }));
     }
     return h(Form, { navigationTitle: "Preferences", actions: action }, rows);
   };

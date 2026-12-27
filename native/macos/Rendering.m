@@ -63,6 +63,9 @@ static NSAttributedString *footerTitle(NSString *title, NSColor *color, NSArray<
 
 void bc_compact(uint32_t on) { app.compact = on; }
 
+// Forms have their own password fields here.
+void bc_masked(uint32_t on) { (void)on; }
+
 static void fitWindow(void) {
     NSRect frame = app.window.frame;
     CGFloat height = app.compact ? compactHeight : panelHeight;

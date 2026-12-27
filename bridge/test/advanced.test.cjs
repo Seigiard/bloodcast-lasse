@@ -114,18 +114,48 @@ test("forms cancel drafts, commit controlled edits, toggle fields, validate and 
   assert.deepEqual(JSON.parse(result.message), { name: "Bob", enabled: true, kind: "l", memo: "Hi" });
 });
 
-test("password fields never show values or allow plaintext editing or submission", { timeout: 5000 }, async (t) => {
+test("password fields never show values and reach the extension on submit", { timeout: 5000 }, async (t) => {
   const { worker } = project(t, `
     import { Form, Action, ActionPanel, showHUD } from "@raycast/api";
-    export default () => <Form actions={<ActionPanel><Action.SubmitForm onSubmit={() => showHUD("submitted")}/></ActionPanel>}>
+    export default () => <Form actions={<ActionPanel><Action.SubmitForm onSubmit={({ value }) => showHUD("length " + value.length)}/></ActionPanel>}>
       <Form.PasswordField title="Credential" id="value" defaultValue="must-not-appear" />
     </Form>`);
   const form = worker();
-  for (const view of [await form.run(), await form.action(0), await form.action(1)]) {
-    assert.match(JSON.stringify(view), /not supported|unavailable/i);
-    assert.doesNotMatch(JSON.stringify(view), /must-not-appear|submitted/);
-    assert.equal(view.depth, 0);
-  }
+  const editor = [await form.run(), await form.action(0), await form.search("typed-secret")];
+  for (const view of editor) assert.doesNotMatch(JSON.stringify(view), /must-not-appear|typed-secret/);
+  assert.equal(editor[1].secret, true);
+  const edited = await form.action(0);
+  assert.doesNotMatch(JSON.stringify(edited), /typed-secret/);
+  assert.equal((await form.action(1)).message, "length 12");
+});
+
+test("password preferences go to the keyring, survive a blank form and can be removed", () => {
+  const { preferenceData } = require("../state.cjs");
+  const { secretStore } = require("../tokens.cjs");
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-secret-"));
+  const keyring = new Map();
+  const connect = (account) => ({
+    getPassword: () => keyring.get(account), setPassword: (value) => keyring.set(account, value), deleteCredential: () => keyring.delete(account),
+  });
+  const file = path.join(state, "preferences.json");
+  fs.writeFileSync(file, JSON.stringify({ token: "old-plain", name: "Lasse" }));
+  const open = () => preferenceData({
+    state, command: { name: "run" }, secrets: secretStore("sample", connect),
+    manifest: { preferences: [{ name: "token", title: "Token", type: "password", required: true }, { name: "name", title: "Name", type: "textfield" }] },
+  });
+  const token = () => open().fields[0].resolved;
+  assert.equal(token(), "old-plain");
+  open().save({ "extension:token": "new-secret", "extension:name": "Lasse" });
+  assert.deepEqual([...keyring.keys()], ["sample:preferences"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { name: "Lasse" });
+  open().save({ "extension:token": undefined, "extension:name": "Lasse" });
+  assert.equal(token(), "new-secret");
+  open().save({ "extension:token": "" });
+  assert.equal(token(), undefined);
+  assert.equal(keyring.size, 0);
+  const locked = secretStore("sample", () => { throw new Error("locked"); });
+  assert.throws(() => locked.save({ a: "secret" }), (error) => /keyring/.test(error.message) && !error.message.includes("secret"));
+  fs.rmSync(state, { recursive: true });
 });
 
 test("configuration skips source evaluation, preserves unknown keys and writes only the intended scope", { timeout: 6000 }, async (t) => {
@@ -151,14 +181,15 @@ test("configuration skips source evaluation, preserves unknown keys and writes o
   const first = await form.run();
   assert.ok(!fs.existsSync(path.join(state, "ran")));
   assert.doesNotMatch(JSON.stringify(first), /not-for-ui/);
-  assert.equal(first.items[1].subtitle, "Short");
-  assert.match((await form.action(2)).message, /required/i);
+  assert.equal(first.items[1].subtitle, "••••••••");
+  assert.equal(first.items[2].subtitle, "Short");
+  assert.match((await form.action(3)).message, /required/i);
   await form.action(0);
   await form.search("Friendly");
   await form.action(0);
+  await form.action(2);
   await form.action(1);
-  await form.action(1);
-  assert.ok((await form.action(2)).done);
+  assert.ok((await form.action(3)).done);
   assert.deepEqual(JSON.parse(fs.readFileSync(settings, "utf8")), {
     ...previous, display: "Friendly", $commands: { ...previous.$commands, example: { extra: 3, format: "long" } },
   });

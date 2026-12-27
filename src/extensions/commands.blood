@@ -1,7 +1,7 @@
 namespace bloodcast
 
-priv fn start_command(mut s: State) {
-    let args = std.json.encode(s.args)
+// Shows the empty page of a command that is starting.
+priv fn open_page(mut s: State) {
     s.args.clear()
     s.page = .Plugin
     s.plugin_loading = true
@@ -9,6 +9,13 @@ priv fn start_command(mut s: State) {
     s.rows.clear()
     s.view = ExtensionView {}
     s.status = "Loading…"
+}
+
+priv fn start_command(mut s: State) {
+    let args = std.json.encode(s.args)
+    open_page(mut s)
+    let id = s.command.clone()
+    turn_on(mut s, id)
     let light = if s.settings.light { ",\"light\":true" } else { "" }
     s.outbox.push("{\"op\":\"run\",\"id\":${std.json.encode(s.command)},\"args\":$args$light}")
 }

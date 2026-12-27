@@ -1090,6 +1090,21 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
 
 void bc_compact(uint32_t on) { compact = on != 0; }
 
+void bc_masked(uint32_t on) { gtk_entry_set_visibility(GTK_ENTRY(entry), !on); }
+
+void bc_bar_host(const uint8_t *argv, size_t len, uint32_t light) {
+    (void)argv;
+    (void)len;
+    (void)light;
+}
+
+void bc_bar(const uint8_t *id, size_t len, const uint8_t *view, size_t view_len) {
+    (void)id;
+    (void)len;
+    (void)view;
+    (void)view_len;
+}
+
 void bc_sign_in(const uint8_t *url, size_t len, const uint8_t *scheme, size_t scheme_len) {
     (void)url;
     (void)len;

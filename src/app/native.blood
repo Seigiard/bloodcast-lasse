@@ -34,6 +34,11 @@ priv extern service Native {
     fn action(index: u32, label: [u8], filter: u32) = "bc_action"
     fn menu(filter: u32) = "bc_menu"
     fn poll(wait_ms: u32, mut text: [u8]) -> u32 = "bc_poll"
+    // Hides what is typed in the search field.
+    fn masked(on: u32) = "bc_masked"
+    fn bar(id: [u8], view: [u8]) = "bc_bar"
+    // The command that keeps an open menu up to date. The app can't do it, because menus block its loop.
+    fn bar_host(argv: [u8], light: u32) = "bc_bar_host"
     fn copy(text: [u8]) -> u32 = "bc_copy"
     // Kind 0 is text. Other kinds match copy_rich.
     fn paste(kind: u32, data: [u8]) -> u32 = "bc_paste"

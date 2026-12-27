@@ -1,0 +1,70 @@
+namespace bloodcast
+
+test "intervals follow Raycast's units and minimum" {
+    assert interval_seconds("1s") == 10 && interval_seconds("90s") == 90
+    assert interval_seconds("5m") == 300 && interval_seconds("2h") == 7200 && interval_seconds("1d") == 86400
+    assert interval_seconds("") == 0 && interval_seconds("m") == 0 && interval_seconds("5x") == 0 && interval_seconds("0m") == 0
+}
+
+priv fn scheduled() -> State {
+    let s = State { home: "/me", assets: ".", data: ".", bridge: true, catalog: builtins() }
+    s.catalog.push(Row { id: "coffee/index", title: "Coffee", kind: .Extension, bar: true, every: 60 })
+    s.catalog.push(Row { id: "coffee/status", title: "Status", kind: .Extension, every: 60 })
+    s.catalog.push(Row { id: "coffee/list", title: "List", kind: .Extension })
+    s
+}
+
+test "background commands start only after the user runs them, then repeat" {
+    let s = scheduled()
+    run_schedule(mut s, 1000000000)
+    assert s.outbox.is_empty()
+    s.command = "coffee/list"
+    start_command(mut s)
+    assert s.settings.background.is_empty()
+    s.command = "coffee/index"
+    start_command(mut s)
+    assert s.settings.background == ["coffee/index"] && s.save
+    s.outbox.clear()
+    run_schedule(mut s, 2000000000)
+    assert s.outbox.is_empty() && s.schedule_at == 5000000000
+    run_schedule(mut s, 5000000000)
+    assert s.outbox.len() == 1 && s.outbox[0].contains("\"refresh\"") && s.tasks
+    s.outbox.clear()
+    run_schedule(mut s, 60000000000)
+    assert s.outbox.is_empty()
+    run_schedule(mut s, 65000000000)
+    assert s.outbox.len() == 1
+}
+
+test "saved menu bar items return at launch and leave when turned off or uninstalled" {
+    let s = scheduled()
+    s.settings.background.push("coffee/index")
+    run_schedule(mut s, 1000000000)
+    assert s.outbox.len() == 1 && s.outbox[0].contains("\"restore\"")
+    receive(mut s, "{\"topic\":\"bar\",\"id\":\"coffee/index\",\"view\":\"{}\"}")
+    assert s.bars.len() == 1 && s.bars[0].view == "{}"
+    s.bars.clear()
+    turn_off(mut s, "coffee/index")
+    assert s.settings.background.is_empty() && s.bars.len() == 1 && s.bars[0].view.is_empty()
+    s.bars.clear()
+    turn_on(mut s, "coffee/index")
+    s.catalog.retain { row => row.id != "coffee/index" }
+    s.schedule_at = 0
+    run_schedule(mut s, 2000000000)
+    assert s.bars.len() == 1 && s.bars[0].view.is_empty()
+}
+
+test "background messages leave the open page alone and a launch opens the new command" {
+    let s = scheduled()
+    navigate(mut s, .Files)
+    s.changed = false
+    s.listing = true
+    receive(mut s, "{\"topic\":\"subtitle\",\"id\":\"coffee/status\",\"text\":\"Awake\"}")
+    receive(mut s, "{\"topic\":\"rest\"}")
+    assert s.page == .Files && !s.changed && s.listing && !s.tasks
+    assert s.catalog.any({ row => row.id == "coffee/status" && row.subtitle == "Awake" })
+    s.listing = false
+    receive(mut s, "{\"topic\":\"launch\",\"id\":\"coffee/list\",\"title\":\"List\"}")
+    assert s.page == .Plugin && s.command == "coffee/list" && s.plugin == "List" && s.summoned
+    assert !s.outbox.any({ line => line.contains("\"close\"") })
+}

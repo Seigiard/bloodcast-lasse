@@ -962,6 +962,26 @@ void bc_detail(const uint8_t *data, size_t len) {
     (void)len;
 }
 
+void bc_masked(uint32_t on) {
+    WPARAM mark = on ? 0x25CF : 0;
+    if ((WPARAM)SendMessageW(ui.query, EM_GETPASSWORDCHAR, 0, 0) == mark) return;
+    SendMessageW(ui.query, EM_SETPASSWORDCHAR, mark, 0);
+    InvalidateRect(ui.query, NULL, TRUE);
+}
+
+void bc_bar_host(const uint8_t *argv, size_t len, uint32_t light) {
+    (void)argv;
+    (void)len;
+    (void)light;
+}
+
+void bc_bar(const uint8_t *id, size_t len, const uint8_t *view, size_t view_len) {
+    (void)id;
+    (void)len;
+    (void)view;
+    (void)view_len;
+}
+
 void bc_compact(uint32_t on) {
     if (ui.compact == !!on) return;
     ui.compact = !!on;

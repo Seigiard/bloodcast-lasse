@@ -46,12 +46,14 @@ priv fn event_loop(mut s: State)
     if s.settings.onboarded && s.catalog.any({ row => row.kind == .Extension }) { prepare_extensions(mut s) }
     if s.settings.onboarded { show_panel(mut s) } else { welcome(mut s) }
     while !s.quit {
-        let working = s.listing || s.store_busy || s.market_busy || s.asking || s.rates_busy || s.ocr_busy || s.system_busy || s.fetching || !reader_job.kind.is_empty() || !s.jobs.is_empty() || !s.outbox.is_empty() || !s.vault_pending.is_empty() || s.file_active
+        let working = s.listing || s.store_busy || s.market_busy || s.asking || s.rates_busy || s.ocr_busy || s.system_busy || s.fetching || !reader_job.kind.is_empty() || !s.jobs.is_empty() || !s.outbox.is_empty() || !s.vault_pending.is_empty() || s.file_active || s.tasks
         let busy = working || s.page == .Plugin
         let resting = !s.visible && s.window == .Panel && !working
         let now = std.sys.Clock.now()
+        run_schedule(mut s, now)
         let interval: u32 = if busy { if now < stirred + 2000000000 { 16 } else { 60 } } else if s.settings.history { 500 } else if resting { 5000 } else { 1000 }
         let wait_ms = wait_until(wait_until(interval, now, s.read_due), now, s.file_due)
+        if s.bridge && !s.settings.background.is_empty() { wait_ms = wait_until(wait_ms, now, s.schedule_at) }
         if indexing.kind.is_empty() { wait_ms = wait_until(wait_ms, now, index_due) }
         else if wait_ms > 32 { wait_ms = 32 }
         let text = std.buf.slice_u8_mut(mut input, 0, 1048576)
@@ -197,6 +199,13 @@ priv fn event_loop(mut s: State)
                 }
             }
         }
+        if !s.bars.is_empty() { Native.bar_host(std.text.join(with_folders(s, bridge_command(s)), "\n"), flag(s.settings.light)) }
+        for bar in s.bars { Native.bar(bar.id, bar.view) }
+        s.bars.clear()
+        if s.summoned {
+            s.summoned = false
+            if !s.visible && s.window == .Panel { show_panel(mut s) }
+        }
         if !was_auth && s.auth && s.visible { Native.show(0); s.visible = false }
         if !s.auth_url.is_empty() {
             Native.sign_in(s.auth_url, s.auth_scheme)
@@ -231,7 +240,7 @@ priv fn event_loop(mut s: State)
         if asked is .Some(question) {
             s.question = .None
             let accepted = Native.confirm(question.title, question.message, question.verb, flag(question.destructive)) == 1
-            s.outbox.push("{\"op\":\"confirm\",\"accepted\":$accepted}")
+            s.outbox.push("{\"op\":\"confirm\",\"id\":${std.json.encode(question.id)},\"accepted\":$accepted}")
         }
     }
     match move search {
@@ -296,6 +305,7 @@ priv fn tidy(mut s: State) needs { Native } {
 
 priv fn host_error(mut s: State) {
     s.outbox.clear()
+    s.tasks = false
     s.listing = false
     s.store_busy = false
     s.market_busy = false

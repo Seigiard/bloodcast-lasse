@@ -5,6 +5,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
     let index = (event >> 8).to_u64()
     if kind == 0 { return }
     if kind == 11 { s.quit = true; return }
+    if kind == 50 && index <= text.len { bar_event(mut s, std.text.from_utf8_lossy(text[0..index])); return }
     if s.window == .Welcome {
         if kind == 39 { use_extensions(mut s, index == 1); return }
         if kind == 24 || kind == 25 {

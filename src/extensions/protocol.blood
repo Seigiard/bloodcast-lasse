@@ -20,6 +20,9 @@ priv struct Item {
     @std.Json(default: true) platforms: Vec<str>
     @std.Json(rename: "storeUrl", default: true) store_url: str
     @std.Json(default: true) commands: Vec<str>
+    @std.Json(default: true) mode: str
+    @std.Json(default: true) interval: u64
+    @std.Json(default: true) note: str
 }
 
 @derive(std.Json)
@@ -50,6 +53,7 @@ priv struct Reply {
     @std.Json(default: true) more: bool
     @std.Json(default: true) installed: bool
     @std.Json(default: true) id: str
+    @std.Json(default: true) secret: bool
 }
 
 priv fn request_list(mut s: State) {
@@ -66,9 +70,11 @@ priv struct ExtensionView {
     pending: bool = false
     choices: Vec<str> = []
     choice: u64 = 0
+    secret: bool = false
 }
 
 priv struct Question {
+    id: str
     title: str
     message: str
     verb: str
@@ -127,20 +133,25 @@ priv fn receive(mut s: State, line: str) {
         if s.page == .Ask && s.asking && !s.ask_direct && response.seq == s.ask_id { finish_ask(mut s, response.text, response.error) }
         return
     }
+    s.changed = was_changed
+    if background_reply(mut s, response) { return }
+    s.changed = true
     if s.listing && !response.done {
         s.listing = false
         s.catalog.retain { row => row.kind != .Extension }
         for item in response.items {
             s.catalog.push(Row {
-                id: item.id.clone(), title: item.title.clone(), subtitle: item.subtitle.clone()
+                id: item.id.clone(), title: item.title.clone(), subtitle: if item.note.is_empty() { item.subtitle.clone() } else { item.note.clone() }
                 kind: .Extension, icon: item.icon.clone(), keywords: item.subtitle.clone(), fields: item.fields.clone()
+                bar: item.mode == "menu-bar", every: item.interval
             })
         }
+        s.schedule_at = 0
         if s.page == .Home || s.page == .Extensions || s.page == .Product { refresh(mut s) }
         if !response.error.is_empty() { toast(mut s, .Failure, response.error) }
         return
     }
-    if s.page != .Plugin { return }
+    if s.page != .Plugin && response.id.is_empty() { return }
     if response.topic == "toast" { plugin_toast(mut s, response); return }
     if response.topic == "detail" {
         s.changed = was_changed
@@ -148,7 +159,7 @@ priv fn receive(mut s: State, line: str) {
         return
     }
     if response.topic == "confirm" {
-        s.question = .Some(Question { title: response.title.clone(), message: response.message.clone(), verb: response.text.clone(), destructive: response.style == "destructive" })
+        s.question = .Some(Question { id: response.id.clone(), title: response.title.clone(), message: response.message.clone(), verb: response.text.clone(), destructive: response.style == "destructive" })
         return
     }
     if response.topic == "paste" { s.paste_pending = response.text.clone(); return }
@@ -160,6 +171,7 @@ priv fn receive(mut s: State, line: str) {
     if response.topic == "auth" { s.auth_url = response.text.clone(); s.auth_scheme = response.style.clone(); return }
     if response.topic == "auth-open" { s.auth = true; return }
     if response.topic == "auth-close" { s.auth = false; return }
+    if s.page != .Plugin { return }
     if response.done {
         s.plugin = ""
         navigate(mut s, .Home)
@@ -172,7 +184,7 @@ priv fn receive(mut s: State, line: str) {
         if s.selected >= s.rows.len() { s.selected = 0 }
         s.view = ExtensionView {
             title: response.title.clone(), data: response.view.clone(), form: response.form
-            choices: response.choices.clone(), choice: response.choice
+            choices: response.choices.clone(), choice: response.choice, secret: response.secret
         }
         if response.depth != s.depth { s.query = response.input.clone() }
         s.depth = response.depth

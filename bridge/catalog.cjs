@@ -18,6 +18,11 @@ function iconPath(assets, icon) {
   }
 }
 
+function seconds(interval) {
+  const [, count, unit] = /^(\d+)([smhd])$/.exec(interval) ?? [];
+  return count ? Math.max(10, count * { s: 1, m: 60, h: 3600, d: 86400 }[unit]) : 0;
+}
+
 function catalog(root) {
   const commands = new Map();
   if (!fs.existsSync(root)) return commands;
@@ -34,7 +39,8 @@ function catalog(root) {
       for (const command of manifest.commands) {
         const name = command?.name;
         if (typeof name !== "string" || !/^[\w-][\w.-]*$/.test(name)) continue;
-        if (!["view", "no-view"].includes(command.mode)) continue;
+        if (!["view", "no-view", process.platform === "darwin" && "menu-bar"].includes(command.mode)) continue;
+        if (commands.has(`${folder.name}/${name}`)) continue;
         const entry = release ? path.join(dir, `${name}.js`) :
           [".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.jsx", "/index.js"]
             .map((suffix) => path.join(dir, "src", name + suffix))
@@ -48,6 +54,7 @@ function catalog(root) {
           icon: icon(assets, command.icon) || icon(assets, manifest.icon),
           mode: command.mode,
         };
+        if (command.mode !== "view" && seconds(command.interval)) item.interval = seconds(command.interval);
         const fields = (command.arguments ?? []).filter((arg) => arg.type === "text" && typeof arg.name === "string");
         if (fields.length) item.fields = fields.map(({ name, placeholder, required }) => ({
           name, placeholder: String(placeholder || name), required: Boolean(required),
@@ -61,4 +68,11 @@ function catalog(root) {
   return commands;
 }
 
-module.exports = { catalog, iconPath };
+// What a command asked to show instead of its extension's name, by command name.
+function notesFile(state, folder) { return path.join(state, folder, "metadata.json"); }
+
+function notes(state, folder) {
+  try { return JSON.parse(fs.readFileSync(notesFile(state, folder), "utf8")); } catch { return {}; }
+}
+
+module.exports = { catalog, iconPath, notes, notesFile };
