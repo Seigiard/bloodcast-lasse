@@ -23,7 +23,7 @@ function command(t, source, context = {}, files = {}) {
   const child = spawn(bridge.command, bridge.worker, {
     cwd: dir, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, NODE_ENV: "production" },
   });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => bridge.clean(dir, child));
   // Replies can arrive back to back, so they wait here until a test asks for them.
   let replies = [];
   child.on("message", (reply) => { replies.push(reply); child.emit("reply"); });

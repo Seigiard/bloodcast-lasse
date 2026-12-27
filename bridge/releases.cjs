@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { crc32 } = require("node:zlib");
+const { moveFolder } = require("./folders.cjs");
 
 const receipt = ".bloodcast-release";
 const MiB = 1024 * 1024;
@@ -256,7 +257,7 @@ function uninstall(input, id) {
     const staging = fs.mkdtempSync(path.join(root, ".remove-release-"));
     const moved = path.join(staging, id);
     try {
-      fs.renameSync(target, moved);
+      moveFolder(target, moved);
       if (!inspect(moved, id).managed) {
         if (!stat(target)) fs.renameSync(moved, target);
         throw new Error("Changed installation");

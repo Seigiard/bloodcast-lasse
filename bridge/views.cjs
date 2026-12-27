@@ -143,7 +143,7 @@ function rows(screen, assets, markup, navigation) {
     const search = [title, subtitle, ...(item.keywords ?? [])].join(" ").toLowerCase();
     if (filter && !terms.every((term) => search.includes(term))) continue;
     const actions = actionsFor(node).concat(globalActions);
-    if (item.detail && !(props.isShowingDetail && process.platform === "darwin")) {
+    if (item.detail && !(props.isShowingDetail && process.platform !== "linux")) {
       actions.push({ props: { title: "Show Details", onAction: () => navigation.push(item.detail) } });
     }
     if (section !== current || !view.sections.length) {
@@ -321,8 +321,8 @@ function createViews(api, send, fail) {
   Action.OpenInBrowser = nativeAction("Open in Browser", "Globe", open);
   Action.Open = nativeAction("Open", "Finder", open);
   Action.OpenWith = nativeAction("Open With", "AppWindow", open);
-  Action.ShowInFinder = nativeAction("Show in Finder", "Finder", ({ path }) => api.showInFinder(path));
-  Action.Trash = nativeAction("Move to Trash", "Trash", async ({ paths, onTrash }) => {
+  Action.ShowInFinder = nativeAction(process.platform === "win32" ? "Show in File Explorer" : "Show in Finder", "Finder", ({ path }) => api.showInFinder(path));
+  Action.Trash = nativeAction(process.platform === "win32" ? "Move to Recycle Bin" : "Move to Trash", "Trash", async ({ paths, onTrash }) => {
     await api.trash(paths);
     await onTrash?.(paths);
   });
