@@ -182,7 +182,8 @@ priv fn store_rows(s: State) -> Vec<Row> {
     }
     if s.page == .Store && show_live(s) {
         if s.market_more {
-            list.push(Row { id: "more-results", title: "Load More Extensions", kind: .Product, actions: ["Load More"] })
+            let group = if s.filter == 0 { "All Extensions" } else { filter.clone() }
+            list.push(Row { id: "more-results", title: "Load More Extensions", kind: .Product, icon: "arrow-down-circle", group, actions: ["Load More"] })
         }
         return list
     }

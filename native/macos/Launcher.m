@@ -250,7 +250,7 @@ static NSImage *panelMask(void) {
             [view addSubview:downloads];
             right -= 19;
         }
-        name.frame = NSMakeRect(51, 27, right - 69, 18);
+        name.frame = NSMakeRect(51, [r[2] length] ? 27 : 18, right - 69, 18);
         [view addSubview:name];
         [view addSubview:label(r[2], NSMakeRect(51, 9, right - 69, 17), 12, NSFontWeightRegular, subdued())];
         view.toolTip = r[2];

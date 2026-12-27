@@ -87,7 +87,8 @@ priv fn render(s: State) needs { Native } {
         } else if row.kind == .Target {
             if icon.is_empty() { icon = "window"; rgb = tile_color(icon) }
         } else if row.kind == .Extension || row.kind == .Result || row.kind == .Product {
-            if icon.is_empty() { icon = "layers"; rgb = tile_color(icon) }
+            if icon.is_empty() { icon = "layers" }
+            if !icon.contains("/") && !icon.contains("\\") { rgb = tile_color(icon) }
         } else { rgb = tile_color(icon) }
         if rgb != 0 { icon = std.path.join(s.assets, "icons/$icon.png") }
         let right = if (s.page == .Bindings || s.page == .Home) && !row.info.is_empty() { row.info.clone() } else { meta(row) }

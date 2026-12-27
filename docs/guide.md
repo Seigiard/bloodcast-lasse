@@ -108,7 +108,7 @@ Open **Bloodcast Settings → Ask AI** to choose a default. On Mac, type a quest
 - **Codex CLI** and **Claude Code** use the command line tools installed on your computer. Sign in from Terminal with `codex login` or `claude auth login`. Bloodcast runs a new noninteractive session for each question. You don’t need a separate Bloodcast API key.
 - **OpenAI** and **Anthropic** need `BLOODCAST_OPENAI_KEY` or `BLOODCAST_ANTHROPIC_KEY`. Change the model with `BLOODCAST_OPENAI_MODEL` or `BLOODCAST_ANTHROPIC_MODEL`.
 
-The CLIs run locally and may send your question to a remote model. Bloodcast asks for confirmation before CLI and cloud requests. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
+The CLIs run locally and may send your question to a remote model. Bloodcast sends it as soon as you ask, without a confirmation. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
 
 ### Choosing CLI models and reasoning effort
 

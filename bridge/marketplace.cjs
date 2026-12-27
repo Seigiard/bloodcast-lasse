@@ -110,7 +110,7 @@ function marketplace(root, state, reply, releases, send = fetch) {
     const flush = () => {
       if (!signal.aborted && batch.length) reply({ topic: "artwork", seq, items: batch.splice(0) });
     };
-    const queue = entries.slice(0, 12);
+    const queue = [...entries];
     async function next() {
       while (queue.length && !signal.aborted) {
         const entry = queue.shift();
@@ -188,7 +188,7 @@ function marketplace(root, state, reply, releases, send = fetch) {
     sync(items) { localItems = new Map(items.map(item => [item.id, item])); },
     images({ ids, light, seq }) {
       if (controller && !controller.signal.aborted && seq === revision && Array.isArray(ids)) {
-        return hydrate(ids.map(id => listings.get(id)).filter(Boolean), seq, light, controller.signal);
+        return hydrate(ids.slice(0, 12).map(id => listings.get(id)).filter(Boolean), seq, light, controller.signal);
       }
     },
   };

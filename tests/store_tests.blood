@@ -21,6 +21,14 @@ test "store ignores out-of-order searches and preserves online relevance" {
     assert s.market.is_empty() && s.page == .Home
 }
 
+test "loading more is a normal row in the same section" {
+    let s = State { data: ".", assets: ".", home: ".", bridge: true, page: .Store }
+    query_market(mut s, false)
+    receive(mut s, "{\"topic\":\"market\",\"seq\":1,\"more\":true,\"items\":[{\"id\":\"one\",\"title\":\"One\",\"remote\":true}]}")
+    assert s.rows.len() == 2 && s.rows[1].id == "more-results"
+    assert s.rows[1].group == s.rows[0].group && s.rows[1].icon == "arrow-down-circle"
+}
+
 test "store uses the local collection when offline and searches it by command" {
     let s = State { data: ".", assets: ".", home: ".", bridge: true }
     open_store(mut s)

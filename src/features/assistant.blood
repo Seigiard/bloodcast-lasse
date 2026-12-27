@@ -37,8 +37,8 @@ priv fn ask_rows(mut s: State) {
         let (group, subtitle, icon, action) = match id {
             "apple" => ("Local", "On this Mac", "sparkles", "Ask Locally")
             "ollama" => ("Local", "Local server", "chat-bot", "Ask Locally")
-            "codex" | "claude" => ("Command Line", "Uses your CLI sign-in", "terminal", "Send Question…")
-            _ => ("Cloud", "Requires your API key", "globe", "Send Question…")
+            "codex" | "claude" => ("Command Line", "Uses your CLI sign-in", "terminal", "Send Question")
+            _ => ("Cloud", "Requires your API key", "globe", "Send Question")
         }
         if id == preferred { s.selected = s.rows.len() }
         s.rows.push(Row { id: id.clone(), title: provider_name(id), subtitle, group, icon, actions: [action] })
@@ -71,7 +71,6 @@ priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.P
             toast(mut s, .Failure, "${row.title} not found. Check your installation.")
             return
         }
-        if Native.confirm("Ask ${row.title}?", "Bloodcast will run $path. Your question may be sent to a remote model and count toward your plan.", "Send Question", 0) == 0 { return }
         std.sys.Fs.make_dir_all(std.path.join(s.data, "ask")) catch { std.sys.IoError { .. } => {
             toast(mut s, .Failure, "Couldn’t prepare the Ask AI folder.")
             return
@@ -83,7 +82,6 @@ priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.P
         ask_rows(mut s)
         return
     }
-    if row.group == "Cloud" && Native.confirm("Send this question to ${row.title}?", "Only your typed question is sent. Your provider may charge for the request.", "Send Question", 0) == 0 { return }
     s.asking = true
     s.ask_id += 1
     s.ask_direct = row.id == "apple"
