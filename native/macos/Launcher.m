@@ -40,6 +40,18 @@ static void underlapFooter(NSScrollView *scroll) {
     scroll.contentInsets = NSEdgeInsetsMake(0, 0, footerInset, 0);
 }
 
+static NSImage *panelMask(void) {
+    CGFloat side = panelRadius * 2 + 1;
+    NSImage *mask = [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        [NSColor.blackColor setFill];
+        [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:panelRadius yRadius:panelRadius] fill];
+        return YES;
+    }];
+    mask.capInsets = NSEdgeInsetsMake(panelRadius, panelRadius, panelRadius, panelRadius);
+    mask.resizingMode = NSImageResizingModeStretch;
+    return mask;
+}
+
 // AppKit recycles these cells as the query changes and results scroll.
 @interface ResultCell : NSView
 @property NSImageView *picture;
@@ -271,6 +283,7 @@ static void underlapFooter(NSScrollView *scroll) {
             surface.material = NSVisualEffectMaterialHUDWindow;
             surface.blendingMode = NSVisualEffectBlendingModeBehindWindow;
             surface.state = NSVisualEffectStateActive;
+            surface.maskImage = panelMask();
             base = surface;
         }
     } else {
