@@ -2,10 +2,9 @@
 # Build the signed macOS downloads and the update feed into dist/release.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-version=${BLOODCAST_VERSION:?Set BLOODCAST_VERSION, such as 0.1.0}
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a version like 0.1.0, not $version." >&2; exit 1; }
 [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]] || { echo "Missing SPARKLE_ED_PRIVATE_KEY." >&2; exit 1; }
 
+nextver=1.1.0
 sparkle=2.11.1
 sparkle_sha=d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98
 app=dist/Bloodcast.app
@@ -14,6 +13,29 @@ name=Bloodcast-macos-arm64
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+# compute the next version from conventional commits since the last v* tag,
+# unless one is given, like a manually published tag
+if [[ -z "${BLOODCAST_VERSION:-}" ]]; then
+    # ci checks out every tag already
+    [[ -n "${CI:-}" ]] || git fetch --quiet --tags
+    latest=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+    current=${latest#v}
+    [[ -n "$current" ]] || current=$(sed -n 's/^ *version: "\(.*\)"$/\1/p' package.blood)
+    # nextver reads and bumps a json manifest, so give it a throwaway one
+    printf '{"version":"%s"}\n' "$current" > "$work/manifest.json"
+    # in actions this also sets the version and tag step outputs
+    # rollover keeps minor and patch to one digit, so 0.1.9 becomes 0.2.0
+    bunx "@danfq/nextver@$nextver" --rollover --manifest "$work/manifest.json" --notes "$work/notes.md"
+    BLOODCAST_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$work/manifest.json")
+    [[ -n "${RELEASE_NOTES:-}" ]] || RELEASE_NOTES=$(cat "$work/notes.md")
+    export RELEASE_NOTES
+fi
+version=$BLOODCAST_VERSION
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a version like 0.1.0, not $version." >&2; exit 1; }
+# mac-app stamps Info.plist from this
+export BLOODCAST_VERSION
+
 fetch() {
     curl -fsSL --retry 3 -o "$work/$1.tar.xz" "$2"
     echo "$3  $work/$1.tar.xz" | shasum -a 256 -c -
@@ -73,4 +95,6 @@ signature=$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$work/sparkle/bin/sign_upda
 python3 scripts/macos/appcast.py "$version" "$out/$name.zip" "$signature" > "$out/appcast.xml"
 xmllint --noout "$out/appcast.xml"
 (cd "$out" && shasum -a 256 "$name.dmg" "$name.zip" "$bridge" > SHA256SUMS.txt)
-echo "Built Bloodcast $version in $out"
+# kept out of dist/release since everything in there is uploaded
+printf '%s\n' "${RELEASE_NOTES:-}" > dist/RELEASE_NOTES.md
+echo "Built Bloodcast $version in $out, publish it as v$version"
