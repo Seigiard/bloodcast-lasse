@@ -1,8 +1,5 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# find blood even when ~/.blood/bin isn't on PATH yet
-export PATH := env("HOME") / ".blood/bin:" + env("PATH")
-
 # linux needs the gtk-aware clang wrapper
 blood := if os() == "linux" { "BLOOD_CC=" + quote(justfile_directory() / "linux-cc") + " blood" } else { "blood" }
 
