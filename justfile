@@ -94,10 +94,10 @@ install: app
     -osascript -e 'quit app "Bloodcast"'
     ditto dist/Bloodcast.app /Applications/Bloodcast.app
 
-# signed and notarized downloads plus the update feed, needs the signing env (see docs/development.md)
+# signed and notarized downloads plus the update feed, versioned by nextver from commits since the last tag, needs the signing env (see docs/development.md)
 [macos]
-release version:
-    BLOODCAST_VERSION={{ quote(version) }} ./scripts/macos/release.sh
+release:
+    ./scripts/macos/release.sh
 
 # python writes the file itself (utf-8, lf) since shell redirects differ per platform
 [private]
