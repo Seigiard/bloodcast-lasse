@@ -23,6 +23,13 @@ This build is signed locally, not notarized, and doesn't update itself.
 
 It runs on macOS 15 and newer. Liquid Glass needs macOS 26, and older versions get vibrancy and standard menus. Reduce Motion and Reduce Transparency are respected.
 
+To check local shortcuts against the system keyboard layouts without changing your input source, run this from the repository root on macOS.
+
+```sh
+clang -fobjc-arc -framework Cocoa -framework Carbon tests/macos/ShortcutKeyTests.m -o /tmp/bloodcast-shortcuts
+/tmp/bloodcast-shortcuts
+```
+
 ## Linux
 
 On Ubuntu:
