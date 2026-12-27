@@ -2,6 +2,8 @@
 
 You need [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24). Extensions run on [Bun](https://bun.com) 1.5 or newer, and the Mac app needs it to build. Run everything from the repository root.
 
+If you have [just](https://just.systems), run `just` to see shortcuts for everything below, such as `just ci`, `just run` and `just upgrade 0.0.25`.
+
 ## macOS
 
 You need an Apple silicon Mac with the Xcode 27 command line tools or newer.
