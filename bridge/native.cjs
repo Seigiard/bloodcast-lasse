@@ -1,7 +1,7 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { fileURLToPath } = require("node:url");
+const { fileURLToPath, pathToFileURL } = require("node:url");
 
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
@@ -73,6 +73,62 @@ const Clipboard = {
   },
 };
 
+// Match the launcher's two-level scan, including Safari's hidden symlink.
+// NSWorkspace handles file and URL associations independently of those roots.
+const applicationQuery = String.raw`
+ObjC.import("AppKit");
+function run() {
+  const input = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
+  const fm = $.NSFileManager.defaultManager;
+  const urls = [];
+  const value = JSON.parse($.NSString.alloc.initWithDataEncoding(input, $.NSUTF8StringEncoding).js);
+  if (value) {
+    const target = $.NSURL.URLWithString(value);
+    if (target.isNil()) return "[]";
+    const handlers = $.NSWorkspace.sharedWorkspace.URLsForApplicationsToOpenURL(target);
+    for (let i = 0; i < handlers.count; i++) urls.push(handlers.objectAtIndex(i));
+  } else {
+    urls.push($.NSURL.fileURLWithPath("/System/Library/CoreServices/Finder.app"));
+    const roots = [$.NSHomeDirectory().js + "/Applications", "/Applications",
+      "/System/Applications", "/System/Library/CoreServices/Applications"];
+    for (const dir of roots) {
+      const entries = fm.enumeratorAtURLIncludingPropertiesForKeysOptionsErrorHandler(
+        $.NSURL.fileURLWithPath(dir), [], 0, $());
+      while (true) {
+        const url = entries.nextObject;
+        if (url.isNil()) break;
+        const name = url.lastPathComponent.js;
+        const app = /\.app$/i.test(name);
+        if (app || entries.level >= 2 || name.startsWith(".")) entries.skipDescendants;
+        if (app && !name.startsWith(".")) urls.push(url);
+      }
+    }
+  }
+  const apps = [];
+  for (const url of urls) {
+    const bundle = $.NSBundle.bundleWithURL(url);
+    if (bundle.isNil()) continue;
+    const path = url.path.js;
+    const name = bundle.infoDictionary.objectForKey("CFBundleDisplayName").js ||
+      bundle.infoDictionary.objectForKey("CFBundleName").js || url.lastPathComponent.stringByDeletingPathExtension.js;
+    const localizedName = fm.displayNameAtPath(path).js.replace(/\.app$/i, "");
+    apps.push({name, path, bundleId: bundle.bundleIdentifier.js, localizedName});
+  }
+  return JSON.stringify(apps);
+}
+`;
+
+async function getApplications(target) {
+  if (!mac) return [];
+  let url = "";
+  if (target !== undefined) {
+    const value = String(target);
+    url = /^[a-z][a-z0-9+.-]*:/i.test(value) ? new URL(value).href : pathToFileURL(value).href;
+  }
+  // URLs can contain secrets. Keep them out of the process list.
+  return JSON.parse(await invoke("/usr/bin/osascript", ["-l", "JavaScript", "-e", applicationQuery], JSON.stringify(url), true));
+}
+
 async function open(target, application) {
   if (typeof target !== "string" || !target || target.startsWith("-")) throw new Error("Invalid target.");
   if (mac) {
@@ -99,4 +155,4 @@ async function trash(paths) {
   await invoke(mac ? "/usr/bin/trash" : "gio", mac ? files : ["trash", "--", ...files]);
 }
 
-module.exports = { Clipboard, open, selection, showInFinder, trash };
+module.exports = { Clipboard, getApplications, open, selection, showInFinder, trash };

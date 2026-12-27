@@ -99,7 +99,6 @@ const unsupported = {
   getSelectedFinderItems: missing("Unable to get selected Finder items."),
   getFrontmostApplication: missing("Unable to get the frontmost application."),
   getDefaultApplication: missing("Unable to get the default application."),
-  getApplications: async () => [],
   captureException() {},
 };
 
