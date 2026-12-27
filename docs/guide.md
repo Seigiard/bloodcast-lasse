@@ -116,6 +116,20 @@ Open **Bloodcast Settings → Ask AI** to choose a default. On Mac, type a quest
 - **Codex CLI** and **Claude Code** use the command line tools installed on your computer. Sign in from Terminal with `codex login` or `claude auth login`. Bloodcast runs a new noninteractive session for each question. You don’t need a separate Bloodcast API key.
 - **OpenAI** and **Anthropic** need `BLOODCAST_OPENAI_KEY` or `BLOODCAST_ANTHROPIC_KEY`. Change the model with `BLOODCAST_OPENAI_MODEL` or `BLOODCAST_ANTHROPIC_MODEL`.
 
+### Follow-up questions
+
+After an answer, type a follow-up and press Return to keep the conversation going with the same provider. `⌘K` can copy the answer or the whole conversation, save it as a note, or start a **New Chat**. `Esc` clears what you typed, then stops an answer that's still coming, then goes back.
+
+The conversation stays when you close Bloodcast or leave Ask AI, so `Tab` on the home screen carries on where you left off. It starts over after 30 minutes without a new question. Conversations live in memory only and are never saved unless you choose **Save as Note**.
+
+To keep costs steady, each follow-up sends a short version of the conversation instead of all of it. The last two exchanges go in nearly whole, older ones are shortened, and the oldest drop out. A long conversation uses about as many tokens per question as a short one, but the provider may forget details from much earlier.
+
+### AI Commands
+
+Select text in any app, open Bloodcast and run **Fix Spelling and Grammar**, **Improve Writing**, **Change Tone to Professional**, **Change Tone to Friendly**, **Make Shorter**, **Summarize**, **Explain This in Simple Terms** or **Find Bugs in Code**. They use your default provider and open as a new conversation, so you can ask follow-ups. For the ones that rewrite text, Return pastes the result over your selection. Give a command a hotkey to run it without opening Bloodcast. Reading the selection needs Accessibility access on a Mac. They read only what you selected, never your clipboard.
+
+### Privacy and limits
+
 The CLIs run locally and may send your question to a remote model. Bloodcast sends it as soon as you ask, without a confirmation. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
 
 ### Choosing CLI models and reasoning effort
