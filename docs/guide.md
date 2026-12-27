@@ -26,6 +26,8 @@ Search for “Welcome to Bloodcast” to see the first-run window again, or “Q
 
 Bloodcast checks for installed, renamed and removed applications in the background every minute, even while the launcher is hidden. On macOS, changes in the Applications folders also trigger an earlier check. Run **Refresh Applications and Extensions** to refresh both lists immediately.
 
+On macOS, `⌘K` → **Uninstall Application…** quits an app and moves it to the Trash, so Finder's **Put Back** still works. It's offered for apps in `/Applications` and `~/Applications`, not for system apps. Apps installed by an administrator ask for your password. Settings and data in `~/Library` stay where they are.
+
 ## Aliases and hotkeys
 
 Select an app or command, press `⌘K` and choose **Set Alias** or **Set Hotkey**. Type something like `gh` or `Ctrl+Alt+G` and press Return. Submit an empty value to remove it. **Manage Hotkeys and Aliases** shows them all.
