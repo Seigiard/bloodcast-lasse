@@ -134,6 +134,17 @@ To keep costs steady, each follow-up sends a short version of the conversation i
 
 Select text in any app, open Bloodcast and run **Fix Spelling and Grammar**, **Improve Writing**, **Change Tone to Professional**, **Change Tone to Friendly**, **Make Shorter**, **Summarize**, **Explain This in Simple Terms** or **Find Bugs in Code**. They use your default provider and open as a new conversation, so you can ask follow-ups. For the ones that rewrite text, Return pastes the result over your selection. Give a command a hotkey to run it without opening Bloodcast. Reading the selection needs Accessibility access on a Mac. They read only what you selected, never your clipboard.
 
+To make your own, run **Create AI Command**. Like a snippet, it has a name and keyword line, then the prompt:
+
+```text
+Name: Translate to Danish
+Keyword: dk
+Translate this to Danish and reply with only the translation:
+{selection}
+```
+
+`{selection}` is the text you've selected. A prompt without it works as a saved question, like `Give me a dinner idea with {argument}`. `{argument}` asks for input first, and `{date}` and `{time}` work too. Your commands appear in search with the built-in ones, can have aliases and hotkeys, and `⌘K` can edit or delete them. When a command used your selection, `⌘K` → **Paste to Active App** puts the answer back. They're saved as plain text in `~/.bloodcast/ai-commands.json`, so keep secrets out of them.
+
 ### Privacy and limits
 
 The CLIs run locally and may send your question to a remote model. Bloodcast sends it as soon as you ask, without a confirmation. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
