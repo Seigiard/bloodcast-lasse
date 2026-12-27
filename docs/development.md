@@ -1,6 +1,6 @@
 # Building Bloodcast
 
-You need [Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22). Extensions run on [Bun](https://bun.com) 1.5 or newer, and the Mac app needs it to build. Run everything from the repository root.
+You need [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24). Extensions run on [Bun](https://bun.com) 1.5 or newer, and the Mac app needs it to build. Run everything from the repository root.
 
 ## macOS
 

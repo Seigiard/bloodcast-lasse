@@ -1,7 +1,7 @@
 Package {
     name: "bloodcast"
     version: "0.1.0"
-    toolchain: "0.0.22"
+    toolchain: "0.0.24"
     entry: "bloodcast.main"
     ffi: Ffi {
         symbols: ["bc_*"]
