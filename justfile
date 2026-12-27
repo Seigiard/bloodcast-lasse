@@ -1,7 +1,11 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+# windows powershell 5.1 ships everywhere, so recipes avoid pwsh-only syntax
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
 # linux needs the gtk-aware clang wrapper
 blood := if os() == "linux" { "BLOOD_CC=" + quote(justfile_directory() / "linux-cc") + " blood" } else { "blood" }
+python := if os() == "windows" { "python" } else { "python3" }
 
 # list recipes
 default:
@@ -32,8 +36,9 @@ bridge-install:
     bun install --cwd bridge --frozen-lockfile --ignore-scripts
 
 # run the bridge tests
+[working-directory("bridge")]
 bridge-test: bridge-install
-    cd bridge && bun test
+    bun test
 
 # everything the release workflow checks
 ci: check test lint bridge-test
@@ -61,6 +66,11 @@ run: app
 run: build bridge-install
     ./bloodcast
 
+# build and run the binary
+[windows]
+run: build bridge-install
+    ./bloodcast.exe
+
 # force kill the app and its helpers, wherever it runs from
 [macos]
 stop:
@@ -71,6 +81,12 @@ stop:
 stop:
     pkill -9 -x bloodcast || [[ $? -eq 1 ]]
     pkill -9 -f "bridge/bridge[.]cjs" || [[ $? -eq 1 ]]
+
+# force kill the app and its bridge
+[windows]
+stop:
+    Get-Process | Where-Object { $_.ProcessName -eq 'bloodcast' } | Stop-Process -Force
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'bun.exe' -and $_.CommandLine -match 'bridge[\\/]bridge\.cjs' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
 # build the app and copy it to /Applications
 [macos]
@@ -83,15 +99,16 @@ install: app
 release version:
     BLOODCAST_VERSION={{ quote(version) }} ./scripts/macos/release.sh
 
+# python writes the file itself (utf-8, lf) since shell redirects differ per platform
+[private]
+generate name:
+    {{ python }} -c "import os, runpy, sys; sys.stdout = open('data/{{ name }}.txt.tmp', 'w', encoding='utf-8', newline='\n'); runpy.run_path('scripts/{{ name }}.py', run_name='__main__'); sys.stdout.close(); os.replace('data/{{ name }}.txt.tmp', 'data/{{ name }}.txt')"
+
 # regenerate data/emoji.txt from unicode and CLDR
-emoji:
-    python3 scripts/emoji.py > data/emoji.txt.tmp
-    mv data/emoji.txt.tmp data/emoji.txt
+emoji: (generate "emoji")
 
 # regenerate data/places.txt from geonames and ourairports
-places:
-    python3 scripts/places.py > data/places.txt.tmp
-    mv data/places.txt.tmp data/places.txt
+places: (generate "places")
 
 # regenerate all generated data
 data: emoji places
@@ -101,6 +118,7 @@ outdated:
     blood update --check
 
 # move the project to a new blood version (e.g. just upgrade 0.0.25), needs a clean tree
+[unix]
 upgrade version:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -115,6 +133,17 @@ upgrade version:
     just ci build-release
     git status --short
 
+# blood has no rewrite or toolchain install on windows yet
+[windows]
+upgrade version:
+    throw "blood rewrite and blood toolchain install don't exist on windows yet, run just upgrade {{ version }} on macOS, linux or WSL"
+
 # remove build output and the old in-repo blood store
+[unix]
 clean:
-    rm -rf dist bloodcast bloodcast.exe .blood
+    rm -rf dist bloodcast .blood
+
+# remove build output and the old in-repo blood store
+[windows]
+clean:
+    foreach ($path in 'dist', 'bloodcast.exe', 'bloodcast.pdb', 'bloodcast.lib', 'bloodcast.exp', '.blood') { if (Test-Path $path) { Remove-Item -Recurse -Force $path } }
