@@ -35,7 +35,8 @@ priv extern service Native {
     fn menu(filter: u32) = "bc_menu"
     fn poll(wait_ms: u32, mut text: [u8]) -> u32 = "bc_poll"
     fn copy(text: [u8]) -> u32 = "bc_copy"
-    fn paste(text: [u8]) -> u32 = "bc_paste"
+    // Kind 0 is text. Other kinds match copy_rich.
+    fn paste(kind: u32, data: [u8]) -> u32 = "bc_paste"
     fn clipboard(mut text: [u8]) -> u32 = "bc_clipboard"
     // 0 unchanged, 1 inspect rich formats, 2 text only.
     fn copied() -> u32 = "bc_copied"

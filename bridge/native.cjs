@@ -1,5 +1,7 @@
 const { spawn } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
+const { fileURLToPath } = require("node:url");
 
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
@@ -39,17 +41,26 @@ async function clipboard(input) {
   return invoke("xclip", ["-selection", "clipboard", read ? "-out" : "-in"], input, read);
 }
 
+// The launcher puts files on the clipboard, the way it does for its own history.
+function sendFile(topic, file) {
+  const found = path.resolve(/^file:/.test(file) ? fileURLToPath(file) : String(file));
+  if (found.includes("\n") || !fs.existsSync(found)) throw new Error("File not found.");
+  process.send({ topic, text: found });
+}
+
 const Clipboard = {
   async copy(content, options) {
     if (options?.concealed || options?.transient) throw new Error("Concealed clipboard not supported.");
+    if (content?.file) return sendFile("copy-file", content.file);
     const text = ["string", "number"].includes(typeof content) ? String(content) : content?.text;
-    if (typeof text !== "string") throw new Error("Only text clipboard content is supported.");
+    if (typeof text !== "string") throw new Error("Only text and files can be copied.");
     await clipboard(text);
   },
   async readText() { return clipboard(); },
   async read() { return { text: await clipboard() }; },
   async clear() { await clipboard(""); },
   async paste(content) {
+    if (content?.file) return sendFile("paste-file", content.file);
     const text = ["string", "number"].includes(typeof content) ? String(content) : content?.text;
     if (typeof text !== "string" || !text || text.length > 1048576) throw new Error("Expected clipboard text.");
     process.send({ topic: "paste", text });

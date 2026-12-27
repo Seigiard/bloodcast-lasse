@@ -2178,7 +2178,7 @@ uint32_t bc_clipboard(uint8_t *text, size_t capacity) {
     return (uint32_t)len;
 }
 
-uint32_t bc_paste(const uint8_t *text, size_t len) {
+uint32_t bc_paste(uint32_t kind, const uint8_t *data, size_t len) {
 #ifdef GDK_WINDOWING_X11
     if (!gtk_widget_get_visible(window) && GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
         Display *x = gdk_x11_display_get_xdisplay(gdk_display_get_default());
@@ -2189,7 +2189,7 @@ uint32_t bc_paste(const uint8_t *text, size_t len) {
         if (target > PointerRoot) paste_target = g_strdup_printf("%lu", target);
     }
 #endif
-    if (!paste_target || !bc_copy(text, len)) return 0;
+    if (!paste_target || !(kind ? bc_copy_rich(kind, data, len) : bc_copy(data, len))) return 0;
     char *argv[] = {"xdotool", "key", "--window", paste_target, "--clearmodifiers", "ctrl+v", NULL};
     return g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
 }

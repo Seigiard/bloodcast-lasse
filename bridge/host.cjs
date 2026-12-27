@@ -41,7 +41,7 @@ function run(request) {
   child.pending = true;
   child.on("message", (result) => {
     if (child !== active) return;
-    if (["toast", "detail", "confirm", "auth", "auth-open", "auth-close"].includes(result.topic)) return reply(result);
+    if (["toast", "detail", "confirm", "auth", "auth-open", "auth-close", "copy-file", "paste-file"].includes(result.topic)) return reply(result);
     child.pending = false;
     reply(result);
     if (result.done || input.closed) stop();

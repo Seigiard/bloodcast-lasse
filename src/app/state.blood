@@ -108,6 +108,8 @@ priv struct State {
     vault_pending: str = ""
     clear_failed: bool = false
     paste_pending: str = ""
+    file_pending: str = ""
+    file_paste: bool = false
     binding_cleanup: bool = false
     auth: bool = false
     auth_url: str = ""

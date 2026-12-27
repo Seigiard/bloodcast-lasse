@@ -127,6 +127,60 @@ test("form fields keep their revision, validate and submit native values", { tim
   assert.doesNotMatch(JSON.stringify(await field("pin", "change", "typed-secret")), /typed-secret/);
 });
 
+test("sizes after an embedded picture stay out of its data", () => {
+  const { markdown } = createMarkup("/", "dark");
+  for (const gap of ["", " ", "  "]) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg">${gap}</svg>`;
+    const url = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+    const text = JSON.stringify(markdown(`![Meter](${url}?raycast-width=560)`));
+    assert.ok(text.includes(`"${url}"`));
+    assert.match(text, /"width":560/);
+  }
+});
+
+test("copying and pasting a file hands its path to the launcher", { timeout: 6000 }, async (t) => {
+  const list = command(t, `
+    import { List, ActionPanel, Action, Clipboard, showToast } from "@raycast/api";
+    import { pathToFileURL } from "node:url";
+    import path from "node:path";
+    const file = path.resolve("cat.gif");
+    const tell = (run) => () => run().catch((error) => showToast({ title: error.message }));
+    export default function Command() {
+      return <List><List.Item title="Cat" actions={<ActionPanel>
+        <Action title="Copy" onAction={tell(() => Clipboard.copy({ file }))}/>
+        <Action title="Paste" onAction={tell(() => Clipboard.paste({ file: pathToFileURL(file).href }))}/>
+        <Action title="Missing" onAction={tell(() => Clipboard.copy({ file: "gone.gif" }))}/>
+      </ActionPanel>}/></List>;
+    }`, {}, { "cat.gif": "GIF89a" });
+  await list.run();
+  const copied = await list.send({ op: "action", index: 0, action: 0 });
+  assert.equal(copied.topic, "copy-file");
+  assert.equal(path.isAbsolute(copied.text) && fs.readFileSync(copied.text, "utf8"), "GIF89a");
+  await list.next();
+  const pasted = await list.send({ op: "action", index: 0, action: 1 });
+  assert.deepEqual([pasted.topic, pasted.text], ["paste-file", copied.text]);
+  await list.next();
+  assert.equal((await list.send({ op: "action", index: 0, action: 2 })).message, "File not found.");
+});
+
+test("a live page keeps its key and a new page gets another", { timeout: 6000 }, async (t) => {
+  const detail = command(t, `
+    import { useState } from "react";
+    import { Detail, ActionPanel, Action } from "@raycast/api";
+    export default function Command() {
+      const [n, setN] = useState(0);
+      return <Detail markdown={"Step " + n} actions={<ActionPanel>
+        <Action title="Next" onAction={() => setN(n + 1)}/><Action.Push title="Open" target={<Detail markdown="Other"/>}/>
+      </ActionPanel>}/>;
+    }`);
+  const first = (await detail.run()).view.detail;
+  const second = (await detail.send({ op: "action", index: 0, action: 0 })).view.detail;
+  const third = (await detail.send({ op: "action", index: 0, action: 1 })).view.detail;
+  assert.notDeepEqual(second.markdown, first.markdown);
+  assert.equal(second.page, first.page);
+  assert.notEqual(third.page, first.page);
+});
+
 test("alerts wait for the user's answer", { timeout: 6000 }, async (t) => {
   const run = async (accepted) => {
     const alert = command(t, `

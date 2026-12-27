@@ -293,6 +293,7 @@ static NSScrollView *pageScroll(void) {
 - (void)show:(NSDictionary *)detail split:(BOOL)split {
     if (_shown == detail || [_shown isEqual:detail]) return;
     BOOL same = _shown != nil && [_shown[@"markdown"] isEqual:detail[@"markdown"]];
+    BOOL live = detail[@"page"] && [_shown[@"page"] isEqual:detail[@"page"]];
     _shown = detail;
     NSArray *metadata = detail[@"metadata"];
     BOOL beside = !split && metadata.count;
@@ -305,10 +306,11 @@ static NSScrollView *pageScroll(void) {
     NSPoint at = _scroll.contentView.bounds.origin;
     CGFloat room = NSWidth(_scroll.frame) - 2 * paneInset;
     if (!same || !_text || _text.textContainer.size.width != room) {
+        MarkdownView *previous = live ? _text : nil;
         _text = [MarkdownView viewWithWidth:room];
         __weak DetailPane *weak = self;
         _text.resized = ^{ [weak arrange]; };
-        [_text show:detail[@"markdown"]];
+        [_text show:detail[@"markdown"] after:previous];
     }
     _facts = metadata.count ? metadataView(metadata, beside ? side - 2 * paneInset : room, beside) : nil;
     _scroll.documentView.subviews = _facts && !beside ? @[_text, _facts] : @[_text];
@@ -318,8 +320,11 @@ static NSScrollView *pageScroll(void) {
         _side.documentView.subviews = @[_facts];
     }
     [self arrange];
-    if (same) [_scroll.contentView scrollToPoint:at];
-    else [_scroll.documentView scrollPoint:NSZeroPoint];
+    if (same || live) {
+        CGFloat limit = MAX(0, NSHeight(_scroll.documentView.frame) - NSHeight(_scroll.contentView.bounds) + footerInset);
+        [_scroll.contentView scrollToPoint:NSMakePoint(0, MIN(limit, at.y))];
+        [_scroll reflectScrolledClipView:_scroll.contentView];
+    } else [_scroll.documentView scrollPoint:NSZeroPoint];
     for (NSScrollView *scroll in @[_scroll, _side]) if (NSWidth(scroll.frame)) dissolve(scroll, footerInset + 8);
 }
 - (void)scrollBy:(CGFloat)distance {

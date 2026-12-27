@@ -84,12 +84,18 @@ function tileStyle({ columns, aspectRatio, fit, inset }) {
   return style;
 }
 
-function detailView(node, markup) {
+function detailView(node, markup, page) {
   if (!node) return undefined;
   return {
+    page,
     markdown: markup.markdown(node.props.markdown), loading: Boolean(node.props.isLoading),
     metadata: markup.metadata(node.children.find((child) => child.type === "metadata")),
   };
+}
+
+// Tells an update of the page on screen from a different page.
+function pageKey({ number, selected }) {
+  return [process.pid, number, selected].join(":");
 }
 
 function rows(screen, assets, markup, navigation) {
@@ -115,7 +121,7 @@ function rows(screen, assets, markup, navigation) {
   }
   if (root.type === "detail") {
     if (globalActions.length) add("detail", props.navigationTitle || "Actions", "", "", globalActions);
-    view.detail = detailView(root, markup);
+    view.detail = detailView(root, markup, pageKey({ number: screen.number }));
     return { items, rows, detail: detailText(root), view, title };
   }
   const grid = root.type === "grid";
@@ -193,6 +199,7 @@ function createViews(api, send, fail) {
   let style;
   let scheduled;
   let done = false;
+  let opened = 0;
 
   function publish(error) {
     clearImmediate(scheduled);
@@ -211,7 +218,7 @@ function createViews(api, send, fail) {
     const selected = Math.max(0, ids.indexOf(screen.selected));
     screen.selected = ids[selected];
     Object.assign(screen, { actions, ids, details });
-    if (view && details) view.detail = view.split ? detailView(details[selected], markup) : undefined;
+    if (view && details) view.detail = view.split ? detailView(details[selected], markup, pageKey(screen)) : undefined;
     send({
       ...snapshot, view: view && JSON.stringify(view), selected, depth: stack.length - 1, input: screen.text,
       message, style, error, done,
@@ -238,7 +245,7 @@ function createViews(api, send, fail) {
     announce(screen, root.props, screen.selected);
     if (index >= screen.ids.length - 5) loadMore();
     if (!root.props.isShowingDetail) return;
-    send({ topic: "detail", selected: index, view: JSON.stringify(detailView(screen.details[index], markup) ?? {}) });
+    send({ topic: "detail", selected: index, view: JSON.stringify(detailView(screen.details[index], markup, pageKey(screen)) ?? {}) });
   }
   function update() {
     scheduled ??= setImmediate(publish);
@@ -253,7 +260,7 @@ function createViews(api, send, fail) {
     update();
   }
   function push(element, input = "") {
-    const screen = { text: typeof input === "string" ? input : "", children: [], revisions: {}, update };
+    const screen = { number: ++opened, text: typeof input === "string" ? input : "", children: [], revisions: {}, update };
     stack.push(screen);
     screen.unmount = mount(screen, element, (error) => fail(/^Authorization (cancelled|declined)/.test(error?.message) ? "Sign-in was cancelled." : "Could not render this extension view."));
   }

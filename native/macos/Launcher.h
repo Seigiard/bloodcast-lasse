@@ -100,7 +100,7 @@ API_AVAILABLE(macos(26.0))
 @interface MarkdownView : NSTextView
 @property(copy) void (^resized)(void);
 + (instancetype)viewWithWidth:(CGFloat)width;
-- (void)show:(NSArray *)nodes;
+- (void)show:(NSArray *)nodes after:(MarkdownView *)previous;
 - (CGFloat)contentHeight;
 @end
 

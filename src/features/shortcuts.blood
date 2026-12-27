@@ -296,7 +296,7 @@ priv fn run_shortcut(mut s: State, link: bool, item: Shortcut, label: str) needs
         if !link || !open_path(text, false, false) { toast(mut s, .Failure, "Couldn’t open quicklink"); return }
         s.hide = true
     } else if label == "Paste to Active App" {
-        if Native.paste(text) != 1 { toast(mut s, .Failure, "Couldn’t paste. Use Copy to Clipboard."); return }
+        if Native.paste(0, text) != 1 { toast(mut s, .Failure, "Couldn’t paste. Use Copy to Clipboard."); return }
         s.hide = true
     } else {
         if Native.copy(text) != 1 { toast(mut s, .Failure, "Couldn’t copy text"); return }

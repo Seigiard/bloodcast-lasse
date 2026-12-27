@@ -8,11 +8,13 @@ uint32_t bc_copy(const uint8_t *text, size_t len) {
     }
 }
 
-uint32_t bc_paste(const uint8_t *text, size_t len) {
+uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len);
+
+uint32_t bc_paste(uint32_t kind, const uint8_t *data, size_t len) {
     @autoreleasepool {
         NSRunningApplication *target = app.shown ? app.previous : NSWorkspace.sharedWorkspace.frontmostApplication;
         if (!target || target.terminated || !target.active || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier || !CGPreflightPostEventAccess()) return 0;
-        if (!bc_copy(text, len)) return 0;
+        if (!(kind ? bc_copy_rich(kind, data, len) : bc_copy(data, len))) return 0;
         app.shown = NO;
         [app.window orderOut:nil];
         for (int i = 0; i < 2; i++) {

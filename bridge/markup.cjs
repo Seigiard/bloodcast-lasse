@@ -118,7 +118,7 @@ function createMarkup(assets, theme) {
   }
 
   function picture(address, alt) {
-    const [file, query] = address.startsWith("data:") ? [address] : address.split("?");
+    const [, file, query] = address.startsWith("data:") ? /^(.*)\?(raycast-[^?]*)$/s.exec(address) ?? [, address] : [, ...address.split("?")];
     const options = new URLSearchParams(query);
     const own = [...options.keys()].some((key) => key.startsWith("raycast-"));
     let local = file;

@@ -152,6 +152,11 @@ priv fn receive(mut s: State, line: str) {
         return
     }
     if response.topic == "paste" { s.paste_pending = response.text.clone(); return }
+    if response.topic == "copy-file" || response.topic == "paste-file" {
+        s.file_pending = response.text.clone()
+        s.file_paste = response.topic == "paste-file"
+        return
+    }
     if response.topic == "auth" { s.auth_url = response.text.clone(); s.auth_scheme = response.style.clone(); return }
     if response.topic == "auth-open" { s.auth = true; return }
     if response.topic == "auth-close" { s.auth = false; return }

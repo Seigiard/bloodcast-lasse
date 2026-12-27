@@ -78,7 +78,7 @@ priv fn clip_action(mut s: State, row: Row, label: str) needs { Native, std.sys.
     }
     if label == "Create Note" { edit_note(mut s, "", row.id); return }
     if label == "Paste to Active App" {
-        if Native.paste(row.id) == 1 { s.hide = true } else { toast(mut s, .Failure, "Couldn’t paste. Use Copy to Clipboard.") }
+        if Native.paste(0, row.id) == 1 { s.hide = true } else { toast(mut s, .Failure, "Couldn’t paste. Use Copy to Clipboard.") }
         return
     }
     if label == "Copy to Clipboard" {

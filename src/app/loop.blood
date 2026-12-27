@@ -213,10 +213,16 @@ priv fn event_loop(mut s: State)
             s.save = true
         }
         if !s.paste_pending.is_empty() {
-            if (s.capabilities & 16) != 0 && Native.paste(s.paste_pending) == 1 { s.hide = true }
+            if (s.capabilities & 16) != 0 && Native.paste(0, s.paste_pending) == 1 { s.hide = true }
             else if Native.copy(s.paste_pending) == 1 { toast(mut s, .Info, "Paste unavailable. Copied instead.") }
             else { toast(mut s, .Failure, "Couldn’t paste or copy") }
             s.paste_pending = ""
+        }
+        if !s.file_pending.is_empty() {
+            if s.file_paste && (s.capabilities & 16) != 0 && Native.paste(4, s.file_pending) == 1 { s.hide = true }
+            else if Native.copy_rich(4, s.file_pending) != 1 { toast(mut s, .Failure, "Couldn’t copy the file") }
+            else if s.file_paste { toast(mut s, .Info, "Paste unavailable. Copied instead.") }
+            s.file_pending = ""
         }
         if s.changed && s.visible { s.changed = false; render(s) }
         if s.view.detail_ready { s.view.detail_ready = false; Native.detail(s.view.detail) }

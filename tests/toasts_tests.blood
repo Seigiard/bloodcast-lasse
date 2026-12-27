@@ -17,6 +17,17 @@ test "extension toasts keep their tone and leave page state in the footer" {
     assert s.page == .Home && !s.notified && s.status == "Copied to Clipboard"
 }
 
+test "extensions can copy and paste files" {
+    let s = State { home: "/me", assets: ".", data: ".", catalog: builtins() }
+    receive(mut s, "{\"topic\":\"copy-file\",\"text\":\"/me/a.gif\"}")
+    assert s.file_pending.is_empty()
+    navigate(mut s, .Plugin)
+    receive(mut s, "{\"topic\":\"copy-file\",\"text\":\"/me/a.gif\"}")
+    assert s.page == .Plugin && s.file_pending == "/me/a.gif" && !s.file_paste
+    receive(mut s, "{\"topic\":\"paste-file\",\"text\":\"/me/b.gif\"}")
+    assert s.file_pending == "/me/b.gif" && s.file_paste
+}
+
 test "a running extension toast ends when its command is left or finishes silently" {
     let s = State { home: "/me", assets: ".", data: ".", catalog: builtins() }
     for leave in [true, false] {

@@ -1798,9 +1798,11 @@ uint32_t bc_copy(const uint8_t *text, size_t len) {
     return 0;
 }
 
-uint32_t bc_paste(const uint8_t *text, size_t len) {
+uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len);
+
+uint32_t bc_paste(uint32_t kind, const uint8_t *data, size_t len) {
     HWND target = ui.visible ? ui.previous : GetForegroundWindow();
-    if (!IsWindow(target) || target == ui.window || !bc_copy(text, len)) return 0;
+    if (!IsWindow(target) || target == ui.window || !(kind ? bc_copy_rich(kind, data, len) : bc_copy(data, len))) return 0;
     ShowWindow(ui.window, SW_HIDE);
     SetForegroundWindow(target);
     if (GetForegroundWindow() == target) {

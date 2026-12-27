@@ -27,7 +27,9 @@ typedef NS_ENUM(NSInteger, PanelStyle) { CodePanel, QuotePanel, RulePanel };
 @end
 
 @implementation MarkdownView {
-    NSUInteger _version;
+    NSMutableArray<NSTextAttachment *> *_pictures;
+    NSArray<NSTextAttachment *> *_earlier;
+    BOOL _building;
 }
 + (instancetype)viewWithWidth:(CGFloat)width {
     NSTextStorage *storage = [NSTextStorage new];
@@ -156,24 +158,27 @@ typedef NS_ENUM(NSInteger, PanelStyle) { CodePanel, QuotePanel, RulePanel };
 }
 - (void)picture:(NSDictionary *)source to:(NSMutableAttributedString *)out style:(NSDictionary *)style {
     NSTextAttachment *attachment = [NSTextAttachment new];
-    attachment.bounds = NSMakeRect(0, 0, 1, 1);
+    NSTextAttachment *earlier = _pictures.count < _earlier.count ? _earlier[_pictures.count] : nil;
+    attachment.image = earlier.image;
+    attachment.bounds = earlier.image ? earlier.bounds : NSMakeRect(0, 0, 1, 1);
+    [_pictures addObject:attachment];
     NSMutableAttributedString *text = [[NSAttributedString attributedStringWithAttachment:attachment] mutableCopy];
     [text addAttributes:style range:NSMakeRange(0, text.length)];
     [out appendAttributedString:text];
     CGFloat room = self.textContainer.size.width, wide = [source[@"width"] doubleValue], tall = [source[@"height"] doubleValue];
     NSColor *tint = viewColor(source[@"tint"]);
-    NSUInteger version = _version;
     __weak MarkdownView *weak = self;
     loadPicture(source, room, ^(NSImage *image) {
         MarkdownView *view = weak;
-        if (!image || !view || view->_version != version) return;
+        if (!view || (!image && !attachment.image)) return;
         NSSize size = image.size;
         CGFloat scale = wide && tall ? 1 : wide ? wide / size.width : tall ? tall / size.height : 1;
         if (wide && tall) size = NSMakeSize(wide, tall);
         size = NSMakeSize(size.width * scale, size.height * scale);
         if (size.width > room) size = NSMakeSize(room, size.height * room / size.width);
         attachment.image = tint ? tinted(image, tint) : image;
-        attachment.bounds = NSMakeRect(0, 0, size.width, size.height);
+        attachment.bounds = image ? NSMakeRect(0, 0, size.width, size.height) : NSMakeRect(0, 0, 1, 1);
+        if (view->_building) return;
         NSTextStorage *storage = view.textStorage;
         [storage edited:NSTextStorageEditedAttributes range:NSMakeRange(0, storage.length) changeInLength:0];
         if (view.resized) view.resized();
@@ -242,8 +247,10 @@ typedef NS_ENUM(NSInteger, PanelStyle) { CodePanel, QuotePanel, RulePanel };
         [self endLine:out style:style];
     } else [self children:node to:out style:style];
 }
-- (void)show:(NSArray *)nodes {
-    _version++;
+- (void)show:(NSArray *)nodes after:(MarkdownView *)previous {
+    _building = YES;
+    _earlier = previous ? previous->_pictures : nil;
+    _pictures = [NSMutableArray new];
     NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
     paragraph.lineSpacing = 3;
     paragraph.paragraphSpacing = 9;
@@ -253,6 +260,8 @@ typedef NS_ENUM(NSInteger, PanelStyle) { CodePanel, QuotePanel, RulePanel };
     while (out.length && [out.string hasSuffix:@"\n"] && ![[out attribute:NSParagraphStyleAttributeName atIndex:out.length - 1 effectiveRange:NULL] textBlocks].count)
         [out deleteCharactersInRange:NSMakeRange(out.length - 1, 1)];
     [self.textStorage setAttributedString:out];
+    _earlier = nil;
+    _building = NO;
 }
 @end
 

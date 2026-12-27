@@ -36,7 +36,7 @@ Extensions run as you, not in a sandbox, so only install ones you trust.
 | Forms | Native controls | One field at a time |
 | Actions and filters | Yes, with the extension's own shortcuts | Yes, without its shortcuts |
 | Toasts and confirmations | Yes | Yes |
-| Settings, storage and copying text | Yes | Yes |
+| Settings, storage, copying text and files | Yes | Yes |
 | Signing in, like Linear and GitHub | Brand new and barely tested | Mostly not yet |
 
 Not yet: menu bar commands, password fields, Raycast AI, reading selected text, opening one command from another, background refresh, and extensions that need Swift or Rust helpers.

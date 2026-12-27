@@ -1,6 +1,6 @@
 #import "Launcher.h"
 
-static const NSUInteger pictureLimit = 10 << 20;
+static const NSUInteger pictureLimit = 10 << 20, embeddedLimit = 256 << 10;
 
 NSColor *viewColor(id value) {
     if ([value isKindOfClass:NSArray.class] && [value count] == 4)
@@ -126,6 +126,12 @@ void loadPicture(NSDictionary *source, CGFloat side, void (^done)(NSImage *)) {
     if (file) {
         NSNumber *size = [NSFileManager.defaultManager attributesOfItemAtPath:file error:nil][NSFileSize];
         NSImage *image = size.unsignedIntegerValue <= 4 * pictureLimit ? decoded([NSData dataWithContentsOfFile:file], side) : nil;
+        if (image) [app.icons setObject:image forKey:key];
+        settle(image);
+    } else if ([url hasPrefix:@"data:"] && url.length <= embeddedLimit) {
+        // Decoded in place, so a page that redraws its own picture never shows a blank frame.
+        NSURL *address = [NSURL URLWithString:url];
+        NSImage *image = address ? decoded([NSData dataWithContentsOfURL:address], side) : nil;
         if (image) [app.icons setObject:image forKey:key];
         settle(image);
     } else if (url) download(url, key, side, settle);
