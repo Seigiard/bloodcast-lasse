@@ -7,6 +7,7 @@ priv fn navigation_depth(s: State) -> u32 {
         .Files => 1 + s.visits.len().to_u32()
         .Plugin => 1 + s.depth.to_u32()
         .Arguments => 1 + s.field.to_u32()
+        .Extensions => if s.extension.is_empty() { 1 } else { 2 }
         _ => 1
     }
 }
@@ -92,7 +93,7 @@ priv fn render(s: State) needs { Native } {
             if !icon.contains("/") && !icon.contains("\\") { rgb = tile_color(icon) }
         } else { rgb = tile_color(icon) }
         if rgb != 0 { icon = std.path.join(s.assets, "icons/$icon.png") }
-        let right = if (s.page == .Bindings || s.page == .Home) && !row.info.is_empty() { row.info.clone() } else { meta(row) }
+        let right = if (s.page == .Bindings || s.page == .Home || s.page == .Extensions) && !row.info.is_empty() { row.info.clone() } else { meta(row) }
         let title = if row.kind == .Emoji { "${row.id}  ${row.title}" } else { row.title.clone() }
         Native.row(i.to_u32(), group, title, row.subtitle, right, icon, rgb)
         if !row.card.left.is_empty() { Native.card(i.to_u32(), row.card.left, row.card.left_note, row.card.right, row.card.right_note) }
@@ -149,7 +150,7 @@ priv fn page_name(s: State) -> str {
         .Home => "Bloodcast"
         .Clipboard => "Clipboard History"
         .Files => "Search Files"
-        .Extensions => "Extensions"
+        .Extensions => if s.extension.is_empty() { "Extensions" } else { extension_title(s, s.extension) }
         .Calculator => "Calculator"
         .Plugin => if s.view.title.is_empty() { s.plugin.clone() } else { s.view.title.clone() }
         .Arguments => s.plugin.clone()

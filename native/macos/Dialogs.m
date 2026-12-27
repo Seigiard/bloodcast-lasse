@@ -11,15 +11,31 @@ static Preferences *auxiliary(NSString *title, CGFloat w, CGFloat h) {
     return window;
 }
 
+// macOS may refuse to activate the app, so the window comes forward and takes the keyboard without it.
+void bringForward(NSWindow *window) {
+    if (window.miniaturized) [window deminiaturize:nil];
+    [NSApp activate];
+    [window orderFrontRegardless];
+    [window makeKeyWindow];
+}
+
+void bc_front(void) {
+    @autoreleasepool {
+        for (NSWindow *window in @[app.editor ?: NSNull.null, app.welcome ?: NSNull.null, app.preferences ?: NSNull.null]) {
+            if ([window isKindOfClass:NSWindow.class] && (window.visible || window.miniaturized)) { bringForward(window); return; }
+        }
+    }
+}
+
 static void present(Preferences *window) {
     [window center];
-    [NSApp activate];
-    [window makeKeyAndOrderFront:nil];
+    bringForward(window);
 }
 
 uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, size_t ml, const uint8_t *verb, size_t vl, uint32_t destructive) {
     @autoreleasepool {
         app.confirming = YES;
+        NSWindow *before = NSApp.keyWindow;
         NSAlert *alert = [NSAlert new];
         alert.messageText = str(title, tl);
         alert.informativeText = str(message, ml);
@@ -34,6 +50,7 @@ uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, siz
         alert.window.level = NSModalPanelWindowLevel;
         BOOL accepted = [alert runModal] == NSAlertFirstButtonReturn;
         if (app.shown) [app.window makeKeyAndOrderFront:nil];
+        else if (before.visible) [before makeKeyWindow];
         app.confirming = NO;
         return accepted;
     }

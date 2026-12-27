@@ -156,7 +156,10 @@ static NSImage *panelMask(void) {
     focusInput();
 }
 - (void)windowWillClose:(NSNotification *)note {
-    if (note.object == _preferences) emit(21 | (_preferences.destination << 8));
+    if (note.object == _preferences) {
+        emit(21 | (_preferences.destination << 8));
+        dispatch_async(dispatch_get_main_queue(), ^{ if (note.object == self.preferences) self.preferences = nil; });
+    }
     if (note.object == _editor && !_accepted) emit(23);
     if (note.object == _welcome && !_accepted) { leaveGuide(); emit(25); }
 }

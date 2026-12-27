@@ -205,6 +205,21 @@ function launch(from, child, request) {
   aside(command, next);
 }
 
+// Removes any installed extension. Store copies are deleted, and everything else goes to the Trash.
+async function remove(id) {
+  const dir = path.join(root, id);
+  if (!/^[\w-][\w.-]*$/.test(id) || !fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return { error: "This extension isn’t installed." };
+  for (const [command, child] of others) if (command.startsWith(`${id}/`)) child.kill("SIGKILL");
+  if (releases.inspect(dir, id).managed) return releases.uninstall(root, id);
+  const bundle = require("./store.cjs").store(root, { op: "store" }, bundled).items.find((item) => item.id === id);
+  if (bundle?.managed) {
+    const { message, error } = require("./store.cjs").store(root, { op: "uninstall", id }, bundled);
+    return { message, error };
+  }
+  await require("./native.cjs").trash(dir);
+  return { message: "Moved the extension to the Trash." };
+}
+
 const barFile = ({ folder, command }) => path.join(state, folder, "menu-bar", `${command.name}.json`);
 
 function readBar(command) {
@@ -316,6 +331,11 @@ input.on("line", (line) => {
             reply({ ...result, items, topic: "store" });
           })
           .catch(() => reply({ topic: "store", error: "Couldn’t read the extension store." }));
+      case "remove":
+        return remove(String(request.id)).catch(() => ({ error: "Couldn’t remove this extension." })).then((result) => {
+          market.sync(releases.installed(root));
+          reply({ ...result, topic: "release", id: request.id, installed: Boolean(result.error) });
+        });
       case "run":
         return run(request);
       case "restore":

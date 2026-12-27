@@ -106,6 +106,7 @@ priv fn background_reply(mut s: State, response: Reply) -> bool {
         }
         "subtitle" => {
             for row in mut s.catalog { if row.id == response.id && row.kind == .Extension { row.subtitle = response.text.clone() } }
+            for row in mut s.installed { if row.id == response.id { row.subtitle = response.text.clone() } }
             for row in mut s.rows {
                 if row.id == response.id && row.kind == .Extension && row.subtitle != response.text { row.subtitle = response.text.clone(); s.changed = true }
             }

@@ -14,6 +14,8 @@ Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
 | `⌘,` | Open settings |
 | `Esc` | Clear the search, go back, then hide |
 
+Bloodcast reopens where you left it. After 90 seconds, or once you've run something, it starts with an empty search again.
+
 If the shortcut is taken, Bloodcast tries `Ctrl Alt Space`. Most Wayland desktops reserve both, so bind the executable in your desktop's shortcut settings instead. It then runs once each time you press it.
 
 For a smaller launcher, turn on **Compact mode** in **Settings → Appearance** (it's directly in Settings on Linux and Windows). It shows only the search bar until you type or press `↓`.
@@ -129,6 +131,8 @@ You choose whether to use Raycast extensions the first time you open Bloodcast, 
 Open **Store** to search Raycast's catalog. Return shows the details, and Return again installs after you confirm. `⌘K` has the source, the original listing and uninstall. Uninstalling keeps the extension's settings, and Bloodcast won't remove a copy you've changed.
 
 Your search text goes to Raycast. If their catalog is down, you can still use what you've installed and the 20 [bundled extensions](../bridge/STORE.md).
+
+Manage what you've installed in **Settings → Extensions**, or with **Manage Extensions** in the launcher. Turn an extension or a single command off to hide it from search and stop its background work. You can also configure an extension, show its folder or uninstall it there. Extensions that aren't from the Store move to the Trash.
 
 To run one from source, open **Manage Extensions → Open Extensions Folder**, copy its folder in and run **Reload Extensions**. Install its dependencies yourself first. [examples/symbols](../examples/symbols) is a small one to try.
 

@@ -33,6 +33,8 @@ priv fn show_settings(mut s: State) needs { Native, std.sys.Fs, std.sys.Env } {
 
 // The settings window closes before handing an action back to the launcher.
 priv fn leave_settings(mut s: State, destination: u64) needs { Native } {
+    // Closed while the launcher or an editor is in use.
+    if s.window != .Preferences && (destination == 0 || s.window != .Panel) { return }
     match destination {
         1 => navigate(mut s, .Bindings)
         2 => navigate(mut s, .Clipboard)

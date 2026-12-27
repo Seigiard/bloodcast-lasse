@@ -34,6 +34,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
     if s.page == .Ask { ask_action(mut s, row, label); return }
     if s.page == .Hotkey || s.page == .Alias { configure_key(mut s); return }
     if s.page == .Arguments { submit_field(mut s); return }
+    if manages(row, label) { manage_action(mut s, row, label); return }
     if can_pin(row) && (index != 0 || s.page == .Bindings) && (label == "Set Alias" || label == "Set Hotkey") {
         s.target = row.clone()
         navigate(mut s, if label == "Set Alias" { .Alias } else { .Hotkey })
@@ -113,13 +114,11 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
     if row.id.starts_with("system:") { system_command(mut s, row); return }
     if row.kind == .Extension {
         if !s.bridge || s.listing { toast(mut s, .Failure, "Extension host isn’t ready"); return }
+        if label == "Configure Extension" { configure_command(mut s, row.id, row.title); return }
         navigate(mut s, .Plugin)
         s.plugin = row.title.clone()
         s.command = row.id.clone()
-        if label == "Configure Extension" {
-            s.status = "Loading preferences…"
-            s.outbox.push("{\"op\":\"run\",\"id\":${std.json.encode(row.id)},\"configure\":true,\"light\":${s.settings.light}}")
-        } else if row.fields.is_empty() { start_command(mut s) }
+        if row.fields.is_empty() { start_command(mut s) }
         else {
             s.fields = row.fields.clone()
             s.page = .Arguments

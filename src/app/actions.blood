@@ -38,7 +38,7 @@ priv fn actions(s: State) -> Vec<str> {
     let row = s.rows[s.selected]
     if s.page == .Bindings { return ["Set Hotkey", "Set Alias"] }
     let labels: Vec<str> = if row.actions.is_empty() { [action_title(row)] } else { row.actions.clone() }
-    if s.page == .Ask || s.page == .Substitute || row.kind == .Result || row.kind == .Note || row.kind == .Clip || row.kind == .Product || row.kind == .Emoji || row.kind == .Fallback || !row.card.left.is_empty() { return labels }
+    if s.page == .Ask || s.page == .Substitute || row.kind == .Result || row.kind == .Note || row.kind == .Clip || row.kind == .Product || row.kind == .Emoji || row.kind == .Fallback || row.actions.contains("Enable Command") || !row.card.left.is_empty() { return labels }
     if can_pin(row) && s.page == .Home {
         labels.push(if s.settings.favorites.contains(row.id) { "Remove from Favorites" } else { "Add to Favorites" })
     }
@@ -59,6 +59,11 @@ priv fn actions(s: State) -> Vec<str> {
     if row.kind == .Extension {
         labels.push("Configure Extension")
         if s.settings.background.contains(row.id) { labels.push(stop_label(row)) }
+        labels.push("Disable Command")
+        if s.page != .Extensions {
+            labels.push("Manage Extension")
+            labels.push("Uninstall Extension…")
+        }
     }
     if row.kind == .App && row.removable { labels.push("Uninstall Application…") }
     labels

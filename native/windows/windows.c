@@ -968,6 +968,17 @@ uint32_t bc_selection(uint8_t *text, size_t cap) {
     return 0;
 }
 
+void bc_extensions(const uint8_t *data, size_t len) {
+    (void)data;
+    (void)len;
+}
+
+void bc_front(void) {
+    if (!ui.dialog) return;
+    ShowWindow(ui.dialog, SW_RESTORE);
+    SetForegroundWindow(ui.dialog);
+}
+
 void bc_masked(uint32_t on) {
     WPARAM mark = on ? 0x25CF : 0;
     if ((WPARAM)SendMessageW(ui.query, EM_GETPASSWORDCHAR, 0, 0) == mark) return;

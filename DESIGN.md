@@ -8,6 +8,8 @@ Animate the launcher and its menus in and out, and give navigation a short direc
 
 Toasts are their own window, never part of the launcher. Use the 36 pt footer capsule (52 pt for two lines) with a 13 pt medium label, 12 pt below the launcher and centred, or 48 pt above the bottom of the screen when the launcher is hidden. Results and failures from the app and from extensions use the same toast. Show information and success for 2.5 s, failures for 5 s, and running work until it ends. Toasts never take focus or clicks. Lasting page state stays in the footer, and so does a copy confirmation.
 
+Closing the launcher never loses the user’s place. It reopens on the same page with the search text selected, and starts fresh after 90 s or once an action has finished. Settings stays open next to it, and the shortcut always opens the launcher.
+
 Compact mode shows only the search bar until there is a query: a 52 pt capsule with no footer, menu button or actions. The top edge stays in place when the panel grows.
 
 <!-- 2026-12-26, jam_01MATA4M6Y206NX9YM89WZRZVK: "Make so toasts are a component out from the search window it self both for in app stuff and extenstions" -->

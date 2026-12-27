@@ -153,6 +153,16 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
 @end
 
 @implementation Preferences
+- (instancetype)initWithContentRect:(NSRect)rect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backing defer:(BOOL)defer {
+    if ((self = [super initWithContentRect:rect styleMask:style | NSWindowStyleMaskNonactivatingPanel backing:backing defer:defer])) {
+        self.hidesOnDeactivate = NO;
+        self.floatingPanel = NO;
+        self.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    }
+    return self;
+}
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return YES; }
 - (void)sendEvent:(NSEvent *)event {
     if (event.type == NSEventTypeKeyDown) {
         BOOL command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;

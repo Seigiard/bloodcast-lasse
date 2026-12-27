@@ -13,8 +13,13 @@ typedef NS_ENUM(NSInteger, LauncherDestination) {
 @property SettingsPage page;
 @property BOOL light, glass, history, encrypted, extensions;
 @property uint32_t flags;
+@property NSMutableSet<NSString *> *opened;
+- (void)extensionsChanged;
 @property NSMutableArray<NSString *> *codexModels, *claudeModels;
 @end
+
+// Installed extensions with their commands, as the app describes them.
+static NSArray<NSDictionary *> *installed;
 
 // The document grows downwards from the toolbar, including at the minimum window size.
 @interface SettingsDocument : NSView
@@ -70,6 +75,20 @@ static NSView *row(NSString *name, NSString *hint, NSView *control) {
         [text.centerYAnchor constraintEqualToAnchor:line.centerYAnchor],
         [text.topAnchor constraintGreaterThanOrEqualToAnchor:line.topAnchor constant:10]
     ]];
+    return line;
+}
+
+static NSView *listRow(NSArray<NSView *> *leading, NSString *name, NSString *hint, NSArray<NSView *> *trailing, CGFloat inset, CGFloat height) {
+    NSStackView *text = vertical(@[settingText(name, 13, NSFontWeightRegular, NSColor.labelColor)], 2);
+    if (hint.length) [text addArrangedSubview:settingText(hint, 12, NSFontWeightRegular, NSColor.secondaryLabelColor)];
+    for (NSTextField *line in text.arrangedSubviews) { line.maximumNumberOfLines = 1; line.lineBreakMode = NSLineBreakByTruncatingTail; }
+    NSView *gap = [NSView new];
+    [gap setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSStackView *line = [NSStackView stackViewWithViews:[[leading arrayByAddingObjectsFromArray:@[text, gap]] arrayByAddingObjectsFromArray:trailing]];
+    line.alignment = NSLayoutAttributeCenterY;
+    line.spacing = 10;
+    line.edgeInsets = NSEdgeInsetsMake(0, inset, 0, 14);
+    [line.heightAnchor constraintEqualToConstant:height].active = YES;
     return line;
 }
 
@@ -145,7 +164,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome",
                        @"appearance theme light dark translucent background glass transparency compact mode size window",
                        @"clipboard history privacy encrypted storage copy paste",
-                       @"extensions raycast store manage install folder plugins",
+                       @"extensions raycast store manage install uninstall remove disable commands configure folder plugins",
                        @"ask ai default provider apple intelligence ollama codex cli claude code openai anthropic model terminal gpt opus sonnet haiku fable reasoning effort thinking"];
     NSMutableArray *results = [NSMutableArray new];
     NSString *query = [_search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -330,18 +349,101 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     NSButton *folder = [NSButton buttonWithTitle:@"Open in Finder…" target:app action:@selector(button:)];
     folder.tag = 19;
     NSButton *store = [self button:@"Browse…" destination:Store];
-    NSButton *manage = [self button:@"Manage…" destination:ManageExtensions];
-    store.enabled = manage.enabled = _extensions;
-    return @[
+    store.enabled = _extensions;
+    NSMutableArray *sections = [@[
         section(@"Raycast extensions", @[
             row(@"Enable extensions", _extensions ? @"Turning this off hides the Store and keeps installed extensions on disk." :
                 @"The extension runtime downloads on first use.", [self toggle:@"Enable extensions" code:39 value:_extensions]),
-            row(@"Extension Store", @"Only install extensions from authors you trust.", store),
-            row(@"Installed extensions", nil, manage)
-        ]),
-        section(@"Storage", @[row(@"Extensions folder", nil, folder)])
-    ];
+            row(@"Extension Store", @"Only install extensions from authors you trust.", store)
+        ])
+    ] mutableCopy];
+    if (_extensions) {
+        NSMutableArray *rows = [NSMutableArray new];
+        for (NSDictionary *entry in installed) {
+            [rows addObject:[self extensionRow:entry]];
+            if ([_opened containsObject:entry[@"id"]])
+                for (NSDictionary *command in entry[@"commands"]) [rows addObject:[self commandRow:command of:entry]];
+        }
+        if (!rows.count) [rows addObject:row(@"No extensions yet", @"The ones you install appear here.", [NSView new])];
+        [sections addObject:section(@"Installed", rows)];
+    }
+    [sections addObject:section(@"Storage", @[row(@"Extensions folder", nil, folder)])];
+    return sections;
 }
+
+- (NSSwitch *)enabler:(NSDictionary *)entry {
+    NSSwitch *toggle = [NSSwitch new];
+    toggle.controlSize = NSControlSizeSmall;
+    toggle.identifier = entry[@"id"];
+    toggle.state = [entry[@"on"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    toggle.target = self;
+    toggle.action = @selector(enable:);
+    toggle.accessibilityLabel = [@"Enable " stringByAppendingString:entry[@"title"]];
+    return toggle;
+}
+
+- (NSView *)extensionRow:(NSDictionary *)entry {
+    NSString *name = entry[@"title"], *path = entry[@"icon"];
+    BOOL open = [_opened containsObject:entry[@"id"]];
+    NSUInteger count = [entry[@"commands"] count];
+    NSButton *more = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:open ? @"chevron.down" : @"chevron.right" accessibilityDescription:nil]
+        target:self action:@selector(expand:)];
+    more.bordered = NO;
+    more.contentTintColor = NSColor.secondaryLabelColor;
+    more.identifier = entry[@"id"];
+    more.accessibilityLabel = [open ? @"Hide commands of " : @"Show commands of " stringByAppendingString:name];
+    [more.widthAnchor constraintEqualToConstant:16].active = YES;
+    NSImageView *picture = [NSImageView imageViewWithImage:path.length ? icon(path, 0) : [NSImage imageWithSystemSymbolName:@"puzzlepiece.extension.fill" accessibilityDescription:nil]];
+    picture.imageScaling = NSImageScaleProportionallyUpOrDown;
+    picture.alphaValue = [entry[@"on"] boolValue] ? 1 : 0.45;
+    [picture.widthAnchor constraintEqualToConstant:26].active = [picture.heightAnchor constraintEqualToConstant:26].active = YES;
+    NSPopUpButton *menu = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
+    menu.bordered = NO;
+    menu.imagePosition = NSImageOnly;
+    ((NSPopUpButtonCell *)menu.cell).arrowPosition = NSPopUpNoArrow;
+    menu.accessibilityLabel = [@"Actions for " stringByAppendingString:name];
+    [menu addItemWithTitle:@""];
+    menu.lastItem.image = [NSImage imageWithSystemSymbolName:@"ellipsis.circle" accessibilityDescription:nil];
+    for (NSArray *action in @[@[@"Configure…", @"configure"], @[@"Show in Finder", @"reveal"], @[@"Uninstall…", @"uninstall"]]) {
+        if ([action[1] isEqual:@"uninstall"]) [menu.menu addItem:NSMenuItem.separatorItem];
+        NSMenuItem *item = [menu.menu addItemWithTitle:action[0] action:@selector(manage:) keyEquivalent:@""];
+        item.target = self;
+        item.representedObject = @[action[1], entry[@"id"]];
+        if ([action[1] isEqual:@"uninstall"]) item.attributedTitle = [[NSAttributedString alloc] initWithString:action[0] attributes:@{
+            NSForegroundColorAttributeName:NSColor.systemRedColor, NSFontAttributeName:[NSFont menuFontOfSize:0]}];
+    }
+    return listRow(@[more, picture], name, [NSString stringWithFormat:count == 1 ? @"%lu command" : @"%lu commands", (unsigned long)count],
+                   @[menu, [self enabler:entry]], 10, 50);
+}
+
+- (NSView *)commandRow:(NSDictionary *)command of:(NSDictionary *)entry {
+    NSSwitch *toggle = [self enabler:command];
+    toggle.enabled = [entry[@"on"] boolValue];
+    return listRow(@[], command[@"title"], command[@"note"], @[toggle], 72, [command[@"note"] length] ? 46 : 36);
+}
+
+- (void)expand:(NSButton *)sender {
+    if (!_opened) _opened = [NSMutableSet new];
+    if ([_opened containsObject:sender.identifier]) [_opened removeObject:sender.identifier];
+    else [_opened addObject:sender.identifier];
+    [self showPage];
+}
+
+- (void)manage:(NSMenuItem *)sender { [app.events addObject:@[@51, [sender.representedObject componentsJoinedByString:@"\t"]]]; }
+
+- (void)enable:(NSSwitch *)sender {
+    NSNumber *on = @(sender.state == NSControlStateValueOn);
+    [app.events addObject:@[@51, [NSString stringWithFormat:@"%@\t%@", on.boolValue ? @"enable" : @"disable", sender.identifier]]];
+}
+
+- (void)extensionsChanged {
+    if (_page != Extensions || !_matches.count) return;
+    // Let a switch finish moving before its row is drawn again.
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(redrawExtensions) object:nil];
+    [self performSelector:@selector(redrawExtensions) withObject:nil afterDelay:0.25];
+}
+
+- (void)redrawExtensions { if (self.visible && _page == Extensions && _matches.count) [self showPage]; }
 
 - (void)providerChanged:(NSPopUpButton *)sender {
     uint32_t provider = (uint32_t)sender.indexOfSelectedItem;
@@ -446,7 +548,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
             row(@"Model", _flags & 8192 ? @"Installed · Sign in with claude auth login." : @"Install Claude Code, then reopen Settings.", claude),
             row(@"Reasoning effort", nil, [self effortPicker:@"Claude Code reasoning effort" code:45 shift:17])
         ]),
-        settingText(@"Automatic uses your environment override or the tool’s default. Higher effort takes longer and uses more of your plan. These tools may send questions to a remote model. Bloodcast asks for confirmation first. Usage charges may apply.", 12, NSFontWeightRegular, NSColor.secondaryLabelColor)
+        settingText(@"Automatic uses your environment override or the tool’s default. Higher effort takes longer and uses more of your plan. These tools may send questions to a remote model. Usage charges may apply.", 12, NSFontWeightRegular, NSColor.secondaryLabelColor)
     ];
 }
 
@@ -571,6 +673,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags,
                  const uint8_t *codex, size_t clen, const uint8_t *claude, size_t alen) {
     @autoreleasepool {
+        if (app.preferences.visible || app.preferences.miniaturized) { bringForward(app.preferences); return; }
         SettingsWindow *prefs = [[SettingsWindow alloc] initWithContentRect:NSMakeRect(0, 0, 780, 500)
             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
                       NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView
@@ -590,7 +693,16 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
         prefs.contentMinSize = NSMakeSize(710, 420);
         [prefs setContentSize:NSMakeSize(780, 500)];
         [prefs center];
-        [NSApp activate];
-        [prefs makeKeyAndOrderFront:nil];
+        bringForward(prefs);
+    }
+}
+
+void bc_extensions(const uint8_t *data, size_t len) {
+    @autoreleasepool {
+        NSArray *next = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:data length:len] options:0 error:nil];
+        if (![next isKindOfClass:NSArray.class] || [installed isEqual:next]) return;
+        installed = next;
+        SettingsWindow *prefs = (SettingsWindow *)app.preferences;
+        if (prefs.visible) [prefs extensionsChanged];
     }
 }

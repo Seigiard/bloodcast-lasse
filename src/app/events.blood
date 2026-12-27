@@ -6,6 +6,11 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
     if kind == 0 { return }
     if kind == 11 { s.quit = true; return }
     if kind == 50 && index <= text.len { bar_event(mut s, std.text.from_utf8_lossy(text[0..index])); return }
+    if kind == 9 && s.window != .Panel {
+        // The launcher opens next to Settings on a Mac. An unsaved note or an open dialog comes forward instead.
+        if s.window == .Preferences && std.os.target() is .MacOs { show_panel(mut s) } else { Native.front() }
+        return
+    }
     if s.window == .Welcome {
         if kind == 39 { use_extensions(mut s, index == 1); return }
         if kind == 24 || kind == 25 {
@@ -20,6 +25,11 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         }
         return
     }
+    if (kind >= 16 && kind <= 21) || kind == 39 || (kind >= 41 && kind <= 46) || kind == 51 {
+        settings_event(mut s, kind, index, text)
+        return
+    }
+    if s.window == .Preferences { return }
     if s.window == .Shortcut { shortcut_event(mut s, kind, index, text); return }
     if s.window == .Editor {
         if kind == 22 && index <= text.len {
@@ -35,21 +45,6 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         s.editing = ""
         s.original = ""
         show_panel(mut s)
-        return
-    }
-    if s.window == .Preferences {
-        if (kind >= 16 && kind <= 18) || kind == 46 { update_preference(mut s, kind, index == 1) }
-        if kind == 19 && !open_path(std.path.join(s.data, "extensions"), false, false) {
-            toast(mut s, .Failure, "Couldn’t open extensions folder")
-        }
-        if kind == 20 { reload(mut s) }
-        if kind == 39 { use_extensions(mut s, index == 1) }
-        if kind == 41 { select_provider(mut s, index) }
-        if kind == 44 || kind == 45 { select_effort(mut s, kind, index) }
-        if (kind == 42 || kind == 43) && index <= text.len {
-            select_model(mut s, kind, std.text.from_utf8_lossy(text[0..index]))
-        }
-        if kind == 21 { leave_settings(mut s, index) }
         return
     }
     if kind == 34 {
@@ -70,7 +65,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
     }
     if kind == 9 {
         if !s.visible { show_panel(mut s) }
-        else { s.hide = true }
+        else { dismiss(mut s) }
         return
     }
     if kind == 49 && index <= text.len {
@@ -78,7 +73,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         return
     }
     if !s.visible { return }
-    if kind == 10 { s.hide = s.hotkey && !s.auth; return }
+    if kind == 10 { if s.hotkey && !s.auth { dismiss(mut s) }; return }
     if kind == 1 && index <= text.len {
         if s.page == .Ask && (s.asking || !s.answer.is_empty()) { navigate(mut s, .Ask) }
         s.query = std.text.from_utf8_lossy(text[0..index])
@@ -133,7 +128,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         shortcut_command(mut s, id)
         return
     }
-    if kind == 31 { s.hide = true; return }
+    if kind == 31 { dismiss(mut s); return }
     if kind == 37 && index < 3 && s.page == .Store { s.market_platform = index; refresh(mut s) }
     if kind >= 27 && kind <= 30 && s.selected < s.rows.len() {
         let labels = actions(s)
@@ -169,4 +164,21 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
     }
     if s.reload_files { read_folder(mut s) }
     s.changed = true
+}
+
+// The settings window can stay open while the launcher is used, so its events count in any window.
+priv fn settings_event(mut s: State, kind: u32, index: u64, text: [u8]) needs { Native, std.sys.Env, std.sys.Process, std.sys.Fs } {
+    if (kind >= 16 && kind <= 18) || kind == 46 { update_preference(mut s, kind, index == 1) }
+    if kind == 19 && !open_path(std.path.join(s.data, "extensions"), false, false) {
+        toast(mut s, .Failure, "Couldn’t open extensions folder")
+    }
+    if kind == 20 { reload(mut s) }
+    if kind == 39 { use_extensions(mut s, index == 1) }
+    if kind == 41 { select_provider(mut s, index) }
+    if kind == 44 || kind == 45 { select_effort(mut s, kind, index) }
+    if (kind == 42 || kind == 43) && index <= text.len {
+        select_model(mut s, kind, std.text.from_utf8_lossy(text[0..index]))
+    }
+    if kind == 21 { leave_settings(mut s, index) }
+    if kind == 51 && index <= text.len { manage_event(mut s, std.text.from_utf8_lossy(text[0..index])) }
 }

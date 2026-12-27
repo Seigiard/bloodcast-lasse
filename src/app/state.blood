@@ -49,6 +49,8 @@ priv struct State {
     selected: u64 = 0
     filter: u64 = 0
     hide: bool = false
+    // Closed by the user rather than by a finished action, so it reopens as it was.
+    dismissed: bool = false
     visible: bool = true
     hotkey: bool = false
     capabilities: u32 = 0
@@ -112,6 +114,10 @@ priv struct State {
     file_pending: str = ""
     file_paste: bool = false
     binding_cleanup: bool = false
+    installed: Vec<Row> = []
+    // The extension open on the Extensions page, and whether Settings needs a new list.
+    extension: str = ""
+    managed: bool = false
     // Commands in the menu bar or on a schedule. `tasks` is set while the bridge works on them.
     tasks: bool = false
     bars: Vec<Bar> = []

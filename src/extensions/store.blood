@@ -80,6 +80,7 @@ priv fn market_response(mut s: State, result: Reply) {
             s.query = s.store_query.clone()
             s.filter = 1
         }
+        if !result.installed { forget_extension(mut s, result.id) }
         for item in mut s.market {
             if item.id == result.id {
                 item.installed = result.installed
@@ -134,6 +135,7 @@ priv fn store_rows(s: State) -> Vec<Row> {
         if installable { labels.push("Install Extension") }
         if !product.store_url.is_empty() { labels.push("View on Raycast") }
         if !product.source.is_empty() { labels.push("View Source") }
+        if product.installed { labels.push("Manage Extension") }
         if product.managed { labels.push("Uninstall Extension…") }
         if s.page == .Store {
             if !product.platforms.is_empty() {

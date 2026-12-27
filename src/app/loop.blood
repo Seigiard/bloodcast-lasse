@@ -60,7 +60,11 @@ priv fn event_loop(mut s: State)
         let event = Native.poll(wait_ms, mut text)
         if event != 0 || s.changed { stirred = std.sys.Clock.now() }
         if s.visible { hidden_at = std.sys.Clock.now() }
-        else if hidden_at != 0 && std.sys.Clock.now() > hidden_at + 20000000000 { hidden_at = 0; if s.page == .Home { tidy(mut s) } }
+        else if hidden_at != 0 && std.sys.Clock.now() > hidden_at + patience(s) {
+            hidden_at = 0
+            if s.page != .Home || !s.query.is_empty() || s.filter != 0 { navigate(mut s, .Home) }
+            tidy(mut s)
+        }
         if event == 40 {
             // Batch notifications from one install, even when the panel is hidden.
             let due = std.sys.Clock.now() + 750000000
@@ -71,8 +75,7 @@ priv fn event_loop(mut s: State)
             if !s.hotkey { s.quit = true }
             else {
                 Native.show(0)
-                s.visible = false
-                navigate(mut s, .Home)
+                leave(mut s)
             }
         }
         if s.save {
@@ -202,6 +205,7 @@ priv fn event_loop(mut s: State)
         if !s.bars.is_empty() { Native.bar_host(std.text.join(with_folders(s, bridge_command(s)), "\n"), flag(s.settings.light)) }
         for bar in s.bars { Native.bar(bar.id, bar.view) }
         s.bars.clear()
+        if s.managed { s.managed = false; Native.extensions(std.json.encode(managed_extensions(s))) }
         for seq in s.questions { s.outbox.push(extension_ai(s, seq)) }
         s.questions.clear()
         for id in s.selections {
@@ -223,9 +227,9 @@ priv fn event_loop(mut s: State)
         if s.binding_cleanup {
             s.binding_cleanup = false
             for entry in s.settings.bindings {
-                if entry.slot != 0 && !s.catalog.any({ row => row.id == entry.id }) { let _ = Native.bind(entry.slot, 0, 0) }
+                if entry.slot != 0 && !s.catalog.any({ row => row.id == entry.id }) && !s.installed.any({ row => row.id == entry.id }) { let _ = Native.bind(entry.slot, 0, 0) }
             }
-            s.settings.bindings.retain { entry => s.catalog.any({ row => row.id == entry.id }) || (!s.settings.extensions && entry.id.contains("/")) }
+            s.settings.bindings.retain { entry => s.catalog.any({ row => row.id == entry.id }) || s.installed.any({ row => row.id == entry.id }) || (!s.settings.extensions && entry.id.contains("/")) }
             s.save = true
         }
         if !s.paste_pending.is_empty() {

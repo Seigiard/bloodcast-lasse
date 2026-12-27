@@ -1096,6 +1096,18 @@ uint32_t bc_selection(uint8_t *text, size_t cap) {
     return 0;
 }
 
+void bc_extensions(const uint8_t *data, size_t len) {
+    (void)data;
+    (void)len;
+}
+
+void bc_front(void) {
+    g_autoptr(GList) windows = gtk_window_list_toplevels();
+    for (GList *at = windows; at; at = at->next)
+        if (at->data != window && at->data != toast && gtk_widget_get_visible(at->data) && gtk_window_get_window_type(at->data) == GTK_WINDOW_TOPLEVEL)
+            gtk_window_present(at->data);
+}
+
 void bc_masked(uint32_t on) { gtk_entry_set_visibility(GTK_ENTRY(entry), !on); }
 
 void bc_bar_host(const uint8_t *argv, size_t len, uint32_t light) {

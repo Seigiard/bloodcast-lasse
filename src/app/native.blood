@@ -43,6 +43,10 @@ priv extern service Native {
     fn bar_host(argv: [u8], light: u32) = "bc_bar_host"
     // The text selected in the app behind the launcher, as its length.
     fn selection(mut text: [u8]) -> u32 = "bc_selection"
+    // Installed extensions as JSON, for the settings window.
+    fn extensions(data: [u8]) = "bc_extensions"
+    // Brings the open settings, editor or welcome window forward.
+    fn front() = "bc_front"
     fn copy(text: [u8]) -> u32 = "bc_copy"
     // Kind 0 is text. Other kinds match copy_rich.
     fn paste(kind: u32, data: [u8]) -> u32 = "bc_paste"

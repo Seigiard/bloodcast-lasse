@@ -195,8 +195,7 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
     }];
     [self show:stepWelcome from:0];
     [_window center];
-    [NSApp activate];
-    [_window makeKeyAndOrderFront:nil];
+    bringForward(_window);
     arrive(_body, 0, -8, 0.28);
 }
 - (NSView *)backdrop:(NSRect)bounds {

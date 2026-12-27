@@ -61,6 +61,7 @@ priv struct Settings {
     pinned_notes: Vec<str> = []
     bindings: Vec<Binding> = []
     background: Vec<str> = []
+    disabled: Vec<str> = []
     encrypted: bool = false
     emoji: Vec<EmojiUse> = []
     skin_tone: u64 = 0

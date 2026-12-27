@@ -235,6 +235,16 @@ test("a command missing settings asks for them, saves and then runs", mac, async
   assert.equal((await bar()).id, "sample/counter");
 });
 
+test("only installed extension folders can be removed", { timeout: 10000 }, async (t) => {
+  const { send, topic, until } = fixture(t, { sample: scripts });
+  send({ op: "remove", id: "../state" });
+  assert.match((await topic("release")).error, /isn’t installed/);
+  send({ op: "remove", id: "missing" });
+  assert.match((await topic("release")).error, /isn’t installed/);
+  send({ op: "list" });
+  assert.ok((await until((reply) => reply.items)).items.length);
+});
+
 test("selected text comes from the app, and an empty selection is an error", mac, async (t) => {
   const { send, until, topic } = fixture(t, { sample: {
     "grab.ts": `

@@ -31,7 +31,8 @@ static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMa
 @property BOOL light;
 @end
 
-@interface Preferences : NSWindow
+// A nonactivating panel like the launcher, so it takes the keyboard even when macOS keeps another app active.
+@interface Preferences : NSPanel
 @property uint32_t destination;
 @property NSButton *save;
 @end
@@ -130,6 +131,7 @@ BOOL startUpdater(void);
 uint32_t bc_update(void);
 void dissolve(NSView *view, CGFloat band);
 NSScreen *pointerScreen(void);
+void bringForward(NSWindow *window);
 void placeToast(void);
 
 NSColor *viewColor(id value);

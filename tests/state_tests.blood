@@ -80,6 +80,23 @@ test "dropdown inputs offer their options, filter and can be skipped" {
     assert s.outbox[0].contains("\"args\":{\"colour\":\"b\"}")
 }
 
+test "a dismissed launcher keeps its place and a finished action starts over" {
+    let s = State { home: ".", assets: ".", data: ".", hotkey: true, catalog: builtins() }
+    navigate(mut s, .Emoji)
+    s.query = "smile"
+    dismiss(mut s)
+    assert s.hide
+    leave(mut s)
+    assert !s.visible && !s.dismissed && s.page == .Emoji && s.query == "smile" && patience(s) == 90000000000
+    s.hide = true
+    leave(mut s)
+    assert s.page == .Home && s.query.is_empty() && patience(s) == 20000000000
+    navigate(mut s, .Switcher)
+    dismiss(mut s)
+    leave(mut s)
+    assert s.page == .Home
+}
+
 test "native settings persist without saving clipboard contents" {
     let s = State { home: ".", assets: ".", data: "." }
     update_preference(mut s, 16, true)

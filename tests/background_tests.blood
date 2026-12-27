@@ -62,6 +62,39 @@ test "questions and selections wait for the loop without touching the page" {
     assert s.questions == [7u64] && s.selections == [""] && !s.changed
 }
 
+test "disabled extensions and commands disappear from search but stay manageable" {
+    let s = scheduled()
+    let rows: Vec<Row> = []
+    for row in s.catalog { if row.kind == .Extension { let item = row.clone(); item.keywords = "Coffee"; rows.push(move item) } }
+    rows.push(Row { id: "other/run", title: "Other Run", keywords: "Other", kind: .Extension })
+    adopt(mut s, move rows)
+    assert s.managed && managed_extensions(s).len() == 2
+    set_extension(mut s, "coffee/list", false)
+    assert !s.catalog.any({ row => row.id == "coffee/list" }) && s.catalog.any({ row => row.id == "coffee/index" })
+    set_extension(mut s, "coffee", false)
+    assert !s.catalog.any({ row => row.id == "coffee/index" }) && s.installed.len() == 4 && s.save
+    navigate(mut s, .Extensions)
+    assert s.rows[0].title == "Coffee" && s.rows[0].info == "Disabled" && s.rows[1].title == "Other"
+    s.extension = "coffee"
+    refresh(mut s)
+    assert s.rows[0].actions == ["Enable Command"] && s.rows[s.rows.len() - 1].title == "Uninstall Extension…"
+    set_extension(mut s, "coffee/list", true)
+    assert s.settings.disabled.is_empty() && s.catalog.any({ row => row.id == "coffee/index" })
+    back(mut s)
+    assert s.page == .Extensions && s.extension.is_empty() && s.rows[s.selected].id == "extension:coffee"
+    s.query = "status"
+    refresh(mut s)
+    assert s.rows.len() == 1 && s.rows[0].title == "Coffee"
+}
+
+test "uninstalling forgets switches and background work" {
+    let s = scheduled()
+    s.settings.disabled = ["coffee", "coffee/list", "coffeehouse/list"]
+    s.settings.background = ["coffee/index", "other/run"]
+    forget_extension(mut s, "coffee")
+    assert s.settings.disabled == ["coffeehouse/list"] && s.settings.background == ["other/run"]
+}
+
 test "background messages leave the open page alone and a launch opens the new command" {
     let s = scheduled()
     navigate(mut s, .Files)
