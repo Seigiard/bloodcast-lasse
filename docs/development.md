@@ -47,7 +47,9 @@ bun install --cwd bridge --frozen-lockfile --ignore-scripts
 .\bloodcast.exe
 ```
 
-Reading text from images needs Tesseract on `PATH`. This has only been tested in Wine, not on a real Windows machine.
+Reading text from images uses Windows OCR. If that isn't available, Bloodcast falls back to Tesseract on `PATH`.
+
+The launcher fades and slides in, menus and toasts animate, and **Transparency** uses acrylic blur. Reduce Motion and turning transparency off in Windows are respected.
 
 ## Tests
 

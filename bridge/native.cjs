@@ -9,7 +9,7 @@ const windows = process.platform === "win32";
 function invoke(program, args, input, read = false) {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, {
-      timeout: 15000,
+      timeout: 15000, windowsHide: true,
       stdio: [input === undefined ? "ignore" : "pipe", read ? "pipe" : "ignore", read ? "pipe" : "ignore"],
     });
     let output = "";
@@ -26,14 +26,20 @@ function invoke(program, args, input, read = false) {
   });
 }
 
+// Text goes through stdin and stdout, so nothing of it ends up in the script or the command line.
+function powershell(script, input, read) {
+  const encoding = "[Console]::InputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ";
+  return invoke("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", encoding + script], input, read);
+}
+
 async function clipboard(input) {
   const read = input === undefined;
   if (mac) return invoke(read ? "pbpaste" : "pbcopy", [], input, read);
   if (windows) {
-    const script = read
-      ? "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); [Console]::Write((Get-Clipboard -Raw))"
-      : "[Console]::InputEncoding = [Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())";
-    return invoke("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], input, read);
+    // Another program can hold the clipboard for a moment.
+    const patient = (step) => `for ($left = 20; ; $left--) { try { ${step}; break } catch { if (!$left) { exit 1 }; Start-Sleep -Milliseconds 50 } }`;
+    return powershell(read ? patient("$text = Get-Clipboard -Raw -ErrorAction Stop") + "; [Console]::Write($text)"
+      : "$text = [Console]::In.ReadToEnd(); if (!$text) { $text = $null }; " + patient("Set-Clipboard -Value $text -ErrorAction Stop"), input, read);
   }
   if (process.env.WAYLAND_DISPLAY) {
     return invoke(read ? "wl-paste" : "wl-copy", read ? ["--no-newline"] : [], input, read);
@@ -80,7 +86,10 @@ async function open(target, application) {
     await invoke("open", name ? ["-a", name, "--", target] : ["--", target]);
   } else if (windows) {
     if (target.startsWith("/")) throw new Error("Invalid Windows target.");
-    await invoke("explorer.exe", [target]);
+    const name = typeof application === "string" ? application : application?.path;
+    // Explorer reports failure even when it works, and splits addresses at commas.
+    if (name) await powershell("$name, $target = [Console]::In.ReadToEnd() -split \"`0\"; Start-Process -FilePath $name -ArgumentList ('\"' + $target + '\"')", `${name}\0${target.replaceAll('"', "%22")}`);
+    else await invoke("rundll32.exe", ["url.dll,FileProtocolHandler", target]);
   } else {
     await invoke("xdg-open", [target]);
   }
@@ -88,14 +97,24 @@ async function open(target, application) {
 
 async function showInFinder(file) {
   if (mac) await invoke("open", ["-R", "--", file]);
-  else if (windows) await invoke("explorer.exe", [`/select,${path.resolve(file)}`]);
+  else if (windows) {
+    const found = path.resolve(file);
+    if (!fs.existsSync(found)) throw new Error("File not found.");
+    await invoke("explorer.exe", [`/select,${found}`]).catch(() => {});
+  }
   else await open(path.dirname(path.resolve(file)));
 }
 
 async function trash(paths) {
   const files = [paths].flat().map((file) => path.resolve(String(file)));
   if (!files.length) return;
-  if (windows) throw new Error("Trash is not supported.");
+  if (windows) {
+    return powershell(`$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName Microsoft.VisualBasic
+      foreach ($file in [Console]::In.ReadToEnd() -split "\`0") {
+        $kind = if ([IO.Directory]::Exists($file)) { 'DeleteDirectory' } else { 'DeleteFile' }
+        [Microsoft.VisualBasic.FileIO.FileSystem]::$kind($file, 'OnlyErrorDialogs', 'SendToRecycleBin')
+      }`, files.join("\0")).then(() => {});
+  }
   await invoke(mac ? "/usr/bin/trash" : "gio", mac ? files : ["trash", "--", ...files]);
 }
 
