@@ -99,7 +99,6 @@ const unsupported = {
   getSelectedFinderItems: missing("Unable to get selected Finder items."),
   getFrontmostApplication: missing("Unable to get the frontmost application."),
   getDefaultApplication: missing("Unable to get the default application."),
-  getApplications: async () => [],
   captureException() {},
 };
 
@@ -143,7 +142,7 @@ async function start(context) {
   });
   async function getSelectedText() {
     let text;
-    if (process.platform === "darwin") {
+    if (process.platform !== "linux") {
       process.send({ topic: "selection" });
       text = await new Promise((resolve) => { selected = resolve; });
     } else text = await native.selection();
@@ -212,7 +211,7 @@ async function start(context) {
     ...native,
     OAuth: require("./oauth.cjs")(native.open, (active) => process.send({ topic: active ? "auth-open" : "auth-close" }), {
       account: context.remember ? context.folder : undefined,
-      signIn: process.platform === "darwin" && context.remember ? signIn : undefined,
+      signIn: process.platform !== "linux" && context.remember ? signIn : undefined,
     }),
     copyTextToClipboard: native.Clipboard.copy,
     pasteText: native.Clipboard.paste,

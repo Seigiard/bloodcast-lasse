@@ -35,9 +35,9 @@ function fixture(t, sources, manifest = {}) {
   let stderr = "";
   host.stderr.on("data", (chunk) => { stderr += chunk; });
   const replies = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
-  t.after(() => {
+  t.after(async () => {
     host.stdin.end();
-    fs.rmSync(dir, { recursive: true, force: true });
+    await bridge.clean(dir, host);
     assert.equal(stderr, "");
   });
   async function send(request) {
@@ -95,6 +95,33 @@ test("no-view runs receive arguments and preferences, share durable storage and 
   const failure = await send({ op: "run", id: "sample/fail" });
   assert.ok(failure.done && failure.error);
   assert.doesNotMatch(failure.error, /secret/);
+});
+
+test("getApplications exposes installed Mac apps and filters handlers for files and URLs", {
+  skip: process.platform !== "darwin", timeout: 10000,
+}, async (t) => {
+  // #given
+  const { send, write, dir } = fixture(t, { "apps.js": `
+    const { getApplications, showHUD } = require("@raycast/api");
+    module.exports = async ({ arguments: { file } }) => {
+      const installed = await getApplications();
+      const editor = installed.find(app => app.bundleId === "com.apple.TextEdit");
+      const handlers = async input => (await getApplications(input))
+        .map(app => app.bundleId)
+        .filter(id => ["com.apple.TextEdit", "com.apple.Safari", "com.apple.calculator"].includes(id));
+      await showHUD(JSON.stringify([
+        editor?.name, editor?.path, await handlers(file), await handlers(new URL("https://example.com")),
+      ]));
+    }` });
+  write("sample file.rtf", "{\\rtf1 hello}");
+
+  // #when
+  const result = await send({ op: "run", id: "sample/apps", args: { file: path.join(dir, "sample file.rtf") } });
+
+  // #then
+  assert.deepEqual(result, { done: true, message: JSON.stringify([
+    "TextEdit", "/System/Applications/TextEdit.app", ["com.apple.TextEdit"], ["com.apple.Safari"],
+  ]) });
 });
 
 test("search filters items, hooks update actions and detail navigation preserves list state", async (t) => {

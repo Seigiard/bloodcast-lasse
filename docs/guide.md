@@ -8,7 +8,7 @@ Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
 | --- | --- |
 | `⌥ Space` | Open or hide Bloodcast (`Alt Space` on Linux and Windows) |
 | `↑` `↓` `Return` | Pick a result and run it |
-| `Tab` | Ask AI from the home page on a Mac, or change the filter elsewhere |
+| `Tab` | Ask AI from the home page on a Mac or Windows, or change the filter elsewhere |
 | `⌘P` | Change the filter |
 | `⌘K` | Show actions for the selected result. Type to search them, or press `⌘1` to `⌘9` to run one |
 | `⌘,` | Open settings |
@@ -26,9 +26,11 @@ Search for “Welcome to Bloodcast” to see the first-run window again, or “Q
 
 ## Applications
 
-Bloodcast checks for installed, renamed and removed applications in the background every minute, even while the launcher is hidden. On macOS, changes in the Applications folders also trigger an earlier check. Run **Refresh Applications and Extensions** to refresh both lists immediately.
+Bloodcast checks for installed, renamed and removed applications in the background every minute, even while the launcher is hidden. On macOS and Windows, changes in the Applications folders or Start menu also trigger an earlier check. Run **Refresh Applications and Extensions** to refresh both lists immediately.
 
 On macOS, `⌘K` → **Uninstall Application…** quits an app and moves it to the Trash, so Finder's **Put Back** still works. It's offered for apps in `/Applications` and `~/Applications`, not for system apps. Apps installed by an administrator ask for your password. Settings and data in `~/Library` stay where they are.
+
+On Windows, the same action opens the app's own uninstaller, or removes a Store app and its data. It's offered for apps Windows can remove.
 
 ## Aliases and hotkeys
 
@@ -46,6 +48,10 @@ It uses Spotlight from your home folder on macOS and scans file names everywhere
 
 **Window Management** moves the app you were just using: halves, thirds, quarters, center, maximize, restore or another display. **Switch Windows** and **Switch Applications** jump to something already open.
 
+On macOS, repeat **Left Half**, **Right Half** or **Center Half** on the same window to cycle through half, one third and two thirds. Center Half varies the height on portrait displays. **Center** keeps the window's size. Changing the command, moving the window or resizing it manually starts a new cycle.
+
+In **Set Hotkey**, arrow names work with modifiers, for example `Ctrl+Shift+Cmd+Left`.
+
 macOS needs Accessibility access to move apps or pick individual windows. Linux needs X11 and an EWMH window manager. Wayland doesn't allow either.
 
 ## Snippets and Quicklinks
@@ -58,7 +64,11 @@ Keyword: gh
 https://github.com/search?q={query}
 ```
 
-Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks can't read the clipboard. Type the keyword in Bloodcast to use one, or give it a hotkey. It doesn't watch what you type in other apps.
+Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks can't read the clipboard. Type the keyword in Bloodcast to use one, or give it a hotkey.
+
+On a Mac, typing a snippet's keyword in any app replaces it with the snippet right away, as long as the keyword starts a word. `addr` expands after a space or at the start of a line, but not inside `maddr`. Keywords that start with a symbol, like `;addr`, expand anywhere. Snippets with `{argument}` open Bloodcast to ask for it, then paste into the app you were typing in. Your clipboard is put back afterwards, and the snippet stays out of clipboard history.
+
+This needs Accessibility access and doesn't work in password fields. Turn it off with **Expand snippets** in **Settings → General**. If one keyword starts another, like `addr` and `address`, the shorter one always wins, so give them distinct keywords. Linux and Windows don't expand snippets in other apps yet.
 
 Templates are saved as plain text, so keep secrets out of them.
 
@@ -87,7 +97,7 @@ You don't need the exact name. `so tired`, `lgtm`, `:)`, `:thumbsup:` and typos 
 
 ## System commands
 
-Search for **Shut Down**, **Restart**, **Sleep**, **Lock Screen**, **Empty Trash**, **Toggle Mute** and more. You only see what your system supports. Shutting down, restarting, logging out and emptying the trash ask first.
+Search for **Shut Down**, **Restart**, **Sleep**, **Lock Screen**, **Empty Trash**, **Toggle Mute** and more. On Windows the trash commands say **Recycle Bin**. You only see what your system supports. Shutting down, restarting, logging out and emptying the trash ask first.
 
 ## Notes
 
@@ -105,12 +115,37 @@ This is off until you turn it on, because it can pick up sensitive things. It ke
 
 ## Ask AI
 
-Open **Bloodcast Settings → Ask AI** to choose a default. On Mac, type a question on the home screen and press `Tab` to use it. Open **Ask AI** to choose a different provider for one question. Press `Esc` to cancel.
+Open **Bloodcast Settings → Ask AI** to choose a default. On Mac and Windows, type a question on the home screen and press `Tab` to use it. Open **Ask AI** to choose a different provider for one question. Press `Esc` to cancel.
 
 - **Apple Intelligence** runs on your Mac, if it supports it and has it turned on.
 - **Ollama** runs locally on `127.0.0.1:11434`. It uses `llama3.2` unless you set `BLOODCAST_OLLAMA_MODEL`. You need to download the model yourself.
 - **Codex CLI** and **Claude Code** use the command line tools installed on your computer. Sign in from Terminal with `codex login` or `claude auth login`. Bloodcast runs a new noninteractive session for each question. You don’t need a separate Bloodcast API key.
 - **OpenAI** and **Anthropic** need `BLOODCAST_OPENAI_KEY` or `BLOODCAST_ANTHROPIC_KEY`. Change the model with `BLOODCAST_OPENAI_MODEL` or `BLOODCAST_ANTHROPIC_MODEL`.
+
+### Follow-up questions
+
+After an answer, type a follow-up and press Return to keep the conversation going with the same provider. `⌘K` can copy the answer or the whole conversation, save it as a note, or start a **New Chat**. `Esc` clears what you typed, then stops an answer that's still coming, then goes back.
+
+The conversation stays when you close Bloodcast or leave Ask AI, so `Tab` on the home screen carries on where you left off. It starts over after 30 minutes without a new question. Conversations live in memory only and are never saved unless you choose **Save as Note**.
+
+To keep costs steady, each follow-up sends a short version of the conversation instead of all of it. The last two exchanges go in nearly whole, older ones are shortened, and the oldest drop out. A long conversation uses about as many tokens per question as a short one, but the provider may forget details from much earlier.
+
+### AI Commands
+
+Select text in any app, open Bloodcast and run **Fix Spelling and Grammar**, **Improve Writing**, **Change Tone to Professional**, **Change Tone to Friendly**, **Make Shorter**, **Summarize**, **Explain This in Simple Terms** or **Find Bugs in Code**. They use your default provider and open as a new conversation, so you can ask follow-ups. For the ones that rewrite text, Return pastes the result over your selection. Give a command a hotkey to run it without opening Bloodcast. Reading the selection needs Accessibility access on a Mac. They read only what you selected, never your clipboard.
+
+To make your own, run **Create AI Command**. Like a snippet, it has a name and keyword line, then the prompt:
+
+```text
+Name: Translate to Danish
+Keyword: dk
+Translate this to Danish and reply with only the translation:
+{selection}
+```
+
+`{selection}` is the text you've selected. A prompt without it works as a saved question, like `Give me a dinner idea with {argument}`. `{argument}` asks for input first, and `{date}` and `{time}` work too. Your commands appear in search with the built-in ones, can have aliases and hotkeys, and `⌘K` can edit or delete them. When a command used your selection, `⌘K` → **Paste to Active App** puts the answer back. They're saved as plain text in `~/.bloodcast/ai-commands.json`, so keep secrets out of them.
+
+### Privacy and limits
 
 The CLIs run locally and may send your question to a remote model. Bloodcast sends it as soon as you ask, without a confirmation. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
 
@@ -136,13 +171,13 @@ Manage what you've installed in **Settings → Extensions**, or with **Manage Ex
 
 To run one from source, open **Manage Extensions → Open Extensions Folder**, copy its folder in and run **Reload Extensions**. Install its dependencies yourself first. [examples/symbols](../examples/symbols) is a small one to try.
 
-Some extensions, such as Linear, ask you to sign in. On a Mac your browser opens, and Bloodcast keeps the sign-in in your Keychain. To log out, use `⌘K` → **Configure Extension** → `⌘K` → **Log Out**. On Linux and Windows most of these sign-ins don't work yet.
+Some extensions, such as Linear, ask you to sign in. On a Mac or Windows your browser opens, and Bloodcast keeps the sign-in in your Keychain or Credential Manager. To log out, use `⌘K` → **Configure Extension** → `⌘K` → **Log Out**. On Linux most of these sign-ins don't work yet.
 
 If an extension needs settings first, such as an API key, Bloodcast shows them and then runs the command. Extensions that use Raycast AI ask the provider you chose in **Settings → Ask AI**, which can count toward your plan. They can't do that while running in the background.
 
-Some extensions work on the text you've selected in another app. On a Mac that needs Accessibility access. Apps that don't share their selection get a copy command instead, and your clipboard is put back afterwards.
+Some extensions work on the text you've selected in another app. On a Mac that needs Accessibility access. On Windows, Bloodcast reads the selection from the app in front, or copies it and puts the clipboard back. Apps that don't share their selection get a copy command instead, and your clipboard is put back afterwards.
 
-Some commands live in the Mac menu bar, and some run on a schedule. Both start after you run them once, and menu bar items come back when Bloodcast restarts. To stop one, select it and use `⌘K` → **Remove from Menu Bar** or **Turn Off Background Refresh**.
+Some commands live in the Mac menu bar, or in the Windows notification area, and some run on a schedule. Both start after you run them once, and menu bar items come back when Bloodcast restarts. To stop one, select it and use `⌘K` → **Remove from Menu Bar**, **Remove from Notification Area** or **Turn Off Background Refresh**.
 
 Change an extension's settings with `⌘K` → **Configure Extension**. Passwords, tokens and API keys are saved in your system keyring, and a blank password field keeps the saved one. Everything else is plain text in `~/.bloodcast/storage`. The [bridge notes](../bridge/README.md) list what works and what doesn't.
 

@@ -115,6 +115,10 @@ static NSImage *panelMask(void) {
         }
     }
     if (nativeMenu) {
+        // A bare Return key equivalent can override the highlighted item in AppKit.
+        for (NSMenuItem *item in _menu.itemArray) {
+            if ([item.keyEquivalent isEqual:@"\r"] && item.keyEquivalentModifierMask == 0) item.keyEquivalent = @"";
+        }
         NSRect anchor = [button convertRect:button.bounds toView:_body];
         BOOL footer = button == _actions || button == _launcherMenu;
         NSPoint origin = NSMakePoint(button == _launcherMenu ? NSMinX(anchor) : NSMaxX(anchor) - _menu.size.width,
@@ -512,9 +516,18 @@ uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
     }
     if (!key) return 1;
     static const unsigned short codes[] = {0,11,8,2,14,3,5,4,34,38,40,37,46,45,31,35,12,15,1,17,32,9,13,7,16,6,29,18,19,20,21,23,22,26,28,25};
-    if (!(mods & 11) || !((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9'))) return 0;
+    if (!(mods & 11)) return 0;
     uint32_t mask = ((mods & 1) ? controlKey : 0) | ((mods & 2) ? optionKey : 0) | ((mods & 4) ? shiftKey : 0) | ((mods & 8) ? cmdKey : 0);
-    unsigned short code = codes[key >= 'A' ? key - 'A' : key - '0' + 26];
+    unsigned short code;
+    switch (key) {
+        case NSLeftArrowFunctionKey: code = kVK_LeftArrow; break;
+        case NSRightArrowFunctionKey: code = kVK_RightArrow; break;
+        case NSDownArrowFunctionKey: code = kVK_DownArrow; break;
+        case NSUpArrowFunctionKey: code = kVK_UpArrow; break;
+        default:
+            if (!((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9'))) return 0;
+            code = codes[key >= 'A' ? key - 'A' : key - '0' + 26];
+    }
     return RegisterEventHotKey(code, mask, (EventHotKeyID){'BcKy', slot}, GetApplicationEventTarget(), 0, &customKeys[slot]) == noErr;
 }
 
@@ -638,6 +651,7 @@ void bc_close(void) {
             FSEventStreamRelease(applicationChanges);
             applicationChanges = NULL;
         }
+        stopSnippets();
         if (hotKey) UnregisterEventHotKey(hotKey);
         for (uint32_t slot = 1; slot <= 256; slot++) bc_bind(slot, 0, 0);
         if (keyHandler) RemoveEventHandler(keyHandler);

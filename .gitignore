@@ -1,4 +1,3 @@
-.blood/
 *.exe
 *.dll
 *.pdb
@@ -11,3 +10,4 @@ node_modules/
 ._*
 .DS_Store
 dist/
+/target/

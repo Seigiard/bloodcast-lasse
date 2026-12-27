@@ -1,4 +1,5 @@
 #import "Launcher.h"
+#import "ShortcutKey.h"
 
 static const CGFloat rowHeight = 30, searchHeight = 40;
 
@@ -107,7 +108,7 @@ static BOOL matches(NSMenuItem *item, NSArray<NSString *> *words) {
 - (BOOL)handleKey:(NSEvent *)event {
     NSInteger count = _items.count;
     if (event.modifierFlags & NSEventModifierFlagCommand) {
-        NSEventModifierFlags held = event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift);
+        NSEventModifierFlags held = shortcutModifiers(event);
         if (held == NSEventModifierFlagCommand && digit(event)) {
             [self choose:digit(event)];
             return !app.events.count;
@@ -116,12 +117,13 @@ static BOOL matches(NSMenuItem *item, NSArray<NSString *> *words) {
             [self type:@""];
             return YES;
         }
-        if (_searchable && held == NSEventModifierFlagCommand && event.keyCode == kVK_ANSI_V) {
+        NSString *key = shortcutKey(event);
+        if (_searchable && held == NSEventModifierFlagCommand && [key isEqual:@"v"]) {
             NSString *pasted = [[NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].firstObject;
             if (pasted.length) [self type:[_query stringByAppendingString:pasted]];
             return YES;
         }
-        if (event.keyCode != kVK_ANSI_P && event.keyCode != kVK_ANSI_K) [NSApp sendEvent:event];
+        if (held != NSEventModifierFlagCommand || (![key isEqual:@"p"] && ![key isEqual:@"k"])) [NSApp sendEvent:event];
         return NO;
     }
     switch (event.keyCode) {

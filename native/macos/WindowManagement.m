@@ -1,4 +1,5 @@
 #import "Launcher.h"
+#import "WindowCycle.h"
 #include <dlfcn.h>
 
 static id attribute(AXUIElementRef element, CFStringRef name) {
@@ -107,17 +108,21 @@ static BOOL setAX(AXUIElementRef w, CFStringRef name, AXValueType type, const vo
     return ok;
 }
 
+static BOOL readWindowFrame(AXUIElementRef w, CGRect *rect) {
+    id pos = attribute(w, kAXPositionAttribute);
+    id size = attribute(w, kAXSizeAttribute);
+    return pos && size && AXValueGetValue((__bridge AXValueRef)pos, kAXValueCGPointType, &rect->origin)
+        && AXValueGetValue((__bridge AXValueRef)size, kAXValueCGSizeType, &rect->size);
+}
+
 uint32_t bc_window(uint32_t action) {
     @autoreleasepool {
         if (!AXIsProcessTrusted()) return 4;
         id owner = focused(kAXFocusedWindowAttribute);
         if (!owner) return 0;
         AXUIElementRef w = (__bridge AXUIElementRef)owner;
-        CGRect old = CGRectZero;
-        id pos = attribute(w, kAXPositionAttribute);
-        id size = attribute(w, kAXSizeAttribute);
-        if (!pos || !size || !AXValueGetValue((__bridge AXValueRef)pos, kAXValueCGPointType, &old.origin)
-            || !AXValueGetValue((__bridge AXValueRef)size, kAXValueCGSizeType, &old.size)) return 3;
+        CGRect old;
+        if (!readWindowFrame(w, &old)) return 3;
         static NSMapTable *saved;
         if (!saved) saved = [NSMapTable strongToStrongObjectsMapTable];
         NSArray<NSScreen *> *screens = NSScreen.screens;
@@ -131,14 +136,17 @@ uint32_t bc_window(uint32_t action) {
         }
         CGRect frame = screenRect(screens[current]);
         CGRect target = frame;
-        switch (action) {
-            case 1: case 2: case 5: case 6: case 7: case 8:
+        static id lastWindow;
+        static WindowCycle last;
+        NSUInteger step = [lastWindow isEqual:owner] ? nextWindowStep(last, action, frame, old) : 0;
+        if (cyclesSize(action)) {
+            target = cycleFrame(frame, action, step);
+        } else switch (action) {
+            case 5: case 6: case 7: case 8:
                 target.size.width = floor(frame.size.width / 2);
                 if (!(action & 1)) target.origin.x = CGRectGetMaxX(frame) - target.size.width;
-                if (action >= 5) {
-                    target.size.height = floor(frame.size.height / 2);
-                    if (action >= 7) target.origin.y = CGRectGetMaxY(frame) - target.size.height;
-                }
+                target.size.height = floor(frame.size.height / 2);
+                if (action >= 7) target.origin.y = CGRectGetMaxY(frame) - target.size.height;
                 break;
             case 3: case 4:
                 target.size.height = floor(frame.size.height / 2);
@@ -174,6 +182,24 @@ uint32_t bc_window(uint32_t action) {
             return 3;
         }
         if (action != 10) setAX(w, kAXSizeAttribute, kAXValueCGSizeType, &target.size);
+        lastWindow = nil;
+        if (cyclesSize(action)) {
+            // Terminal windows can snap their size to a character grid.
+            CGRect placed = target;
+            if (readWindowFrame(w, &placed)) {
+                if (action == 2) placed.origin.x = CGRectGetMaxX(frame) - placed.size.width;
+                if (action == 17) {
+                    placed.origin.x = frame.origin.x + round((frame.size.width - placed.size.width) / 2);
+                    placed.origin.y = frame.origin.y + round((frame.size.height - placed.size.height) / 2);
+                }
+                if (!CGPointEqualToPoint(placed.origin, target.origin)) {
+                    setAX(w, kAXPositionAttribute, kAXValueCGPointType, &placed.origin);
+                    readWindowFrame(w, &placed);
+                }
+            }
+            last = (WindowCycle){action, step, frame, placed};
+            lastWindow = owner;
+        }
         if (action == 11) [saved removeObjectForKey:owner];
         else if (![saved objectForKey:owner]) {
             if (saved.count >= 64) [saved removeAllObjects];
@@ -181,6 +207,12 @@ uint32_t bc_window(uint32_t action) {
         }
         return 1;
     }
+}
+
+// Only Windows needs it. The Mac app has the Assistant for this.
+uint32_t bc_helper(const uint8_t *name, size_t nlen, const uint8_t *input, size_t len, uint8_t *output, size_t cap) {
+    (void)name; (void)nlen; (void)input; (void)len; (void)output; (void)cap;
+    return 2;
 }
 
 uint32_t bc_lock(void) {
