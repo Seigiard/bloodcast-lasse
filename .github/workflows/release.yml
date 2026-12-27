@@ -1,26 +1,29 @@
 name: Release
 
-# Publish a GitHub release tagged like v0.1.0 to build it. It stays a
-# pre-release until the signed downloads are attached, so the update feed
-# always points at a finished build. Run it by hand to test signing only.
+# Run it by hand to release. nextver picks the version from the Conventional
+# Commits since the last tag, and the release and its tag are only created
+# once the signed downloads are built, so the update feed always points at a
+# finished build. Turn off publish to test signing only.
+# Publishing a release tagged like v0.1.0 by hand still builds that version.
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
-      version:
-        description: Version for the test build
-        default: 0.1.0
+      publish:
+        description: Publish the release (off keeps a test build only)
+        type: boolean
+        default: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event.release.tag_name || github.run_id }}
+  group: release-${{ github.event.release.tag_name || 'next' }}
 
 env:
   TAG: ${{ github.event.release.tag_name }}
-  VERSION: ${{ github.event.release.tag_name || inputs.version }}
+  VERSION: ${{ github.event.release.tag_name }}
   GH_REPO: ${{ github.repository }}
 
 jobs:
@@ -43,6 +46,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # nextver needs every tag and the commits since the last one
+          fetch-depth: 0
 
       - uses: anomalyco/blood/.github/actions/setup-blood@41b020de0f8213cccfbd1d538d937ca0eb4b9c1a # v0.0.24
         with:
@@ -74,6 +79,7 @@ jobs:
         run: ./scripts/macos/signing-setup.sh
 
       - name: Build, sign and notarize
+        id: build
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           RELEASE_NOTES: ${{ github.event.release.body }}
@@ -86,7 +92,7 @@ jobs:
           rm -rf "$APPLE_SIGNING_DIR"
 
       - name: Keep the test build
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bloodcast-macos
@@ -104,3 +110,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --prerelease=false --latest
+
+      # a release made with the workflow token doesn't start this workflow again
+      - name: Publish the release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT: ${{ steps.build.outputs.tag }}
+        run: |
+          gh release create "$NEXT" dist/release/* --target "$GITHUB_SHA" --title "$NEXT" \
+            --notes-file dist/RELEASE_NOTES.md --generate-notes --latest
