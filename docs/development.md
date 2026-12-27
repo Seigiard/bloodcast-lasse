@@ -61,13 +61,13 @@ On Linux, set `BLOOD_CC` as above first.
 
 ## Releasing
 
-Run the [release workflow](../.github/workflows/release.yml) by hand from the Actions tab. You don't pick a version: [@danfq/nextver](https://www.npmjs.com/package/@danfq/nextver) reads the Conventional Commits since the last `v*` tag and picks the next one. A breaking change bumps the major version, a `feat` the minor one, and anything else the patch. Minor and patch stay single digits, so `0.1.9` is followed by `0.2.0`. The workflow builds the Mac app, signs and notarizes it, then creates the tag and the release with the downloads, the update feed and grouped notes. Nothing is published if the build fails, so just run it again. It also fails when there are no commits since the last release.
+Run `just release`, or run the [release workflow](../.github/workflows/release.yml) by hand from the Actions tab. `just release` needs the [GitHub CLI](https://cli.github.com) and releases what's on `origin/main`, so push first. You don't pick a version: [@danfq/nextver](https://www.npmjs.com/package/@danfq/nextver) reads the Conventional Commits since the last `v*` tag and picks the next one. A breaking change bumps the major version, a `feat` the minor one, and anything else the patch. Minor and patch stay single digits, so `0.1.9` is followed by `0.2.0`. The workflow builds the Mac app, signs and notarizes it, then creates the tag and the release with the downloads, the update feed and grouped notes. Nothing is published if the build fails, so just run it again. It also fails when there are no commits since the last release.
 
 Turn off **Publish** to test signing without releasing anything. The build is kept as a workflow artifact instead.
 
 Publishing a release tagged like `v0.1.0` by hand still works and builds exactly that version. It stays a pre-release until the downloads are attached.
 
-To build a release locally, run `just release` with the signing environment set. It picks the version the same way. The downloads land in `dist/release`, the notes in `dist/RELEASE_NOTES.md`, and the script prints the tag to publish. Set `BLOODCAST_VERSION` to override the version.
+To build a release on your own Mac, run `just release-local` with the signing environment set. It picks the version the same way. The downloads land in `dist/release`, the notes in `dist/RELEASE_NOTES.md`, and the script prints the tag to publish. Set `BLOODCAST_VERSION` to override the version.
 
 `bun compile` turns the bridge into one machine-code program, so nobody needs Bun installed on a Mac. The release attaches it as its own download, and [bridge/runtime.sh](../bridge/runtime.sh) fetches it the first time something needs it and checks its hash. The Bun version is pinned in the workflow.
 
