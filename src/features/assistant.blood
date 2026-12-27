@@ -139,3 +139,22 @@ priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.P
     }
     send_question(mut s, row.id, question, question)
 }
+
+// run a built in AI command on the text selected in the app in front
+priv fn ai_command(mut s: State, id: str) needs { Native, std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let .Some(command) = find_ai_command(id) else { return }
+    let buffer = std.buf.filled<u8>(1048576, 0)
+    let bytes = std.buf.slice_u8_mut(mut buffer, 0, 1048576)
+    let count = Native.selection(mut bytes).to_u64()
+    if count == 0 || count > bytes.len { toast(mut s, .Failure, "Select some text in another app first"); return }
+    let text = std.text.from_utf8_lossy(bytes[0..count])
+    if text.trim().is_empty() { toast(mut s, .Failure, "Select some text in another app first"); return }
+    if text.len() > 12000 { toast(mut s, .Failure, "Select less text, up to 12,000 characters."); return }
+    // the selection is new context, so it starts its own chat
+    clear_chat(mut s)
+    navigate(mut s, .Ask)
+    s.chat_pastes = command.replaces
+    let prompt = "${command.instruction}\n\nText:\n\"\"\"\n$text\n\"\"\""
+    let provider = default_provider(s.settings)
+    send_question(mut s, provider, "${command.title}\n${excerpt(text, 280)}", prompt)
+}

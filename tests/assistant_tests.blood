@@ -196,7 +196,7 @@ test "follow-ups go to the same provider with the conversation and Esc peels bac
     }
 }
 
-test "stale chats expire" {
+test "stale chats expire and AI commands are listed" {
     provide { std.sys.Clock.Fixed } {
         let s = State { data: ".", assets: ".", home: "." }
         s.chat.push(Turn { title: "q", question: "q", answer: "a" })
@@ -209,4 +209,9 @@ test "stale chats expire" {
             assert s.chat.is_empty()
         }
     }
+    let ids: Set<str> = Set.new()
+    for command in ai_commands() { assert ids.insert(command.id.clone()) && command.id.starts_with("ai:") }
+    assert ai_command_rows().len() == ai_commands().len()
+    let .Some(fix) = find_ai_command("ai:fix") else { assert false; return }
+    assert fix.replaces && action_title(ai_command_rows()[0]) == "Run on Selection"
 }
