@@ -61,6 +61,17 @@ run: app
 run: build bridge-install
     ./bloodcast
 
+# force kill the app and its helpers, wherever it runs from
+[macos]
+stop:
+    pkill -9 -f "Bloodcast[.]app/Contents/MacOS/|/runtime/[0-9a-f]{64}/Bridge " || [[ $? -eq 1 ]]
+
+# force kill the app and its bridge
+[linux]
+stop:
+    pkill -9 -x bloodcast || [[ $? -eq 1 ]]
+    pkill -9 -f "bridge/bridge[.]cjs" || [[ $? -eq 1 ]]
+
 # build the app and copy it to /Applications
 [macos]
 install: app
