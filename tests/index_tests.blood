@@ -69,17 +69,20 @@ test "the app worker scans nested app bundles, Start Menu links and desktop entr
         std.sys.Fs.write_atomic("/apps/Tools/Terminal.lnk", "")?
         std.sys.Fs.write_atomic("/apps/music.desktop", "[Desktop Entry]\nType=Application\nName=Music\nIcon=player\nKeywords=audio;")?
         let apps: Vec<InstalledApp> = []
-        scan(mut apps, "/apps", ".app", 1)
-        assert apps.len() == 1 && apps[0].title == "Color"
-        scan(mut apps, "/apps", ".lnk", 4)
-        assert apps.len() == 2 && apps[1].title == "Terminal"
-        scan(mut apps, "/apps", ".desktop", 0)
+        scan(mut apps, "/apps", ".app", 1, true)
+        assert apps.len() == 1 && apps[0].title == "Color" && apps[0].removable
+        scan(mut apps, "/apps", ".lnk", 4, false)
+        assert apps.len() == 2 && apps[1].title == "Terminal" && !apps[1].removable
+        scan(mut apps, "/apps", ".desktop", 0, false)
         assert apps.len() == 3 && apps[2].icon == "player" && apps[2].keywords == "audio;"
         let restored = std.json.decode<Vec<InstalledApp>>(std.json.encode(apps))?
         let catalog: Vec<Row> = []
         append_apps(mut catalog, restored)
-        assert same_apps(catalog, apps)
+        assert same_apps(catalog, apps) && catalog[0].removable
         apps[2].keywords = "songs;"
+        assert !same_apps(catalog, apps)
+        apps[2].keywords = "audio;"
+        apps[0].removable = false
         assert !same_apps(catalog, apps)
     }
 }

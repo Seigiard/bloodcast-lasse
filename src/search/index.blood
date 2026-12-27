@@ -11,7 +11,7 @@ priv fn same_apps(catalog: Vec<Row>, apps: Vec<InstalledApp>) -> bool {
     for row in catalog {
         if row.kind != .App { continue }
         if i >= apps.len() || row.id != apps[i].id || row.title != apps[i].title ||
-            row.icon != apps[i].icon || row.keywords != apps[i].keywords { return false }
+            row.icon != apps[i].icon || row.keywords != apps[i].keywords || row.removable != apps[i].removable { return false }
         i += 1
     }
     i == apps.len()

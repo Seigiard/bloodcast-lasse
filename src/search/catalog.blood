@@ -31,6 +31,7 @@ priv struct Row {
     remote: bool = false
     bar: bool = false
     every: u64 = 0
+    removable: bool = false
     card: Card = Card {}
 }
 
