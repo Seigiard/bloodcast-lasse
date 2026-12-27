@@ -94,9 +94,19 @@ install: app
     -osascript -e 'quit app "Bloodcast"'
     ditto dist/Bloodcast.app /Applications/Bloodcast.app
 
-# signed and notarized downloads plus the update feed, versioned by nextver from commits since the last tag, needs the signing env (see docs/development.md)
-[macos]
+# release origin/main from ci, nextver picks the version and the workflow signs and publishes it
+[unix]
 release:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    git fetch --quiet origin main
+    [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "the release builds origin/main, so push or pull main first" >&2; exit 1; }
+    gh workflow run release.yml --ref main -f publish=true
+    echo "started, follow it with: gh run watch \$(gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+
+# the same release built on this mac, needs the signing env (see docs/development.md)
+[macos]
+release-local:
     ./scripts/macos/release.sh
 
 # python writes the file itself (utf-8, lf) since shell redirects differ per platform
