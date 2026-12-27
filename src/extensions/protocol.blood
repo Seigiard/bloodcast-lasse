@@ -68,6 +68,7 @@ priv struct ExtensionView {
     detail: str = ""
     detail_ready: bool = false
     form: bool = false
+    waiting_without_page: bool = false
     pending: bool = false
     choices: Vec<str> = []
     choice: u64 = 0
@@ -144,7 +145,7 @@ priv fn receive(mut s: State, line: str) {
             found.push(Row {
                 id: item.id.clone(), title: item.title.clone(), subtitle: if item.note.is_empty() { item.subtitle.clone() } else { item.note.clone() }
                 kind: .Extension, icon: item.icon.clone(), keywords: item.subtitle.clone(), fields: item.fields.clone()
-                bar: item.mode == "menu-bar", every: item.interval
+                no_view: item.mode == "no-view", bar: item.mode == "menu-bar", every: item.interval
             })
         }
         adopt(mut s, move found)

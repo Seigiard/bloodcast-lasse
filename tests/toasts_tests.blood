@@ -80,3 +80,19 @@ test "only an active extension that requested close hides the launcher on comple
     receive(mut s, "{\"done\":true,\"hide\":true,\"message\":\"Playback changed\"}")
     assert s.page == .Home && s.hide && s.notice == "Playback changed"
 }
+
+test "no-view commands do not paint a loading page or flash Home before closing" {
+    let s = State { home: "/me", assets: ".", data: ".", catalog: builtins(), visible: true, bridge: true, listing: true }
+    receive(mut s, "{\"items\":[{\"id\":\"player/play\",\"title\":\"Play\",\"mode\":\"no-view\"},{\"id\":\"player/list\",\"title\":\"List\",\"mode\":\"view\"}]}")
+    navigate(mut s, .Plugin)
+    s.command = "player/play"
+    start_command(mut s)
+    assert !should_render(s)
+    receive(mut s, "{\"done\":true,\"hide\":true}")
+    assert s.hide && !should_render(s)
+    s.hide = false
+    navigate(mut s, .Plugin)
+    s.command = "player/list"
+    start_command(mut s)
+    assert should_render(s)
+}

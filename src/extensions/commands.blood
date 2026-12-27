@@ -15,6 +15,7 @@ priv fn start_command(mut s: State) {
     let args = std.json.encode(s.args)
     open_page(mut s)
     let id = s.command.clone()
+    s.view.waiting_without_page = s.installed.any({ row => row.id == id && row.no_view })
     turn_on(mut s, id)
     let light = if s.settings.light { ",\"light\":true" } else { "" }
     s.outbox.push("{\"op\":\"run\",\"id\":${std.json.encode(s.command)},\"args\":$args$light}")

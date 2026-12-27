@@ -37,6 +37,7 @@ priv struct Row {
     target_index: u32 = 0
     avatar: str = ""
     remote: bool = false
+    no_view: bool = false
     bar: bool = false
     every: u64 = 0
     removable: bool = false

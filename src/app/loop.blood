@@ -10,6 +10,10 @@ priv fn wait_until(wait_ms: u32, now: u64, due: u64) -> u32 {
     ((remaining + 999999) / 1000000).to_u32()
 }
 
+priv fn should_render(s: State) -> bool {
+    s.changed && s.visible && !s.hide && !s.view.waiting_without_page
+}
+
 priv fn event_loop(mut s: State)
     needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock }
 {
@@ -244,7 +248,7 @@ priv fn event_loop(mut s: State)
             else if s.file_paste { toast(mut s, .Info, "Paste unavailable. Copied instead.") }
             s.file_pending = ""
         }
-        if s.changed && s.visible { s.changed = false; render(s) }
+        if should_render(s) { s.changed = false; render(s) }
         if s.view.detail_ready { s.view.detail_ready = false; Native.detail(s.view.detail) }
         present_toast(mut s)
         let asked = s.question.clone()
