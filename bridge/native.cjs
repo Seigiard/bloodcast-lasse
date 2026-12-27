@@ -1,5 +1,6 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { fileURLToPath, pathToFileURL } = require("node:url");
 
@@ -81,13 +82,14 @@ const Clipboard = {
 
 // Match the launcher's two-level scan, including Safari's hidden symlink.
 // NSWorkspace handles file and URL associations independently of those roots.
+// A root can be missing, like ~/Applications on a fresh account, so skip it instead of failing the whole scan.
 const applicationQuery = String.raw`
 ObjC.import("AppKit");
 function run() {
   const input = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
   const fm = $.NSFileManager.defaultManager;
   const urls = [];
-  const value = JSON.parse($.NSString.alloc.initWithDataEncoding(input, $.NSUTF8StringEncoding).js);
+  const { url: value, roots } = JSON.parse($.NSString.alloc.initWithDataEncoding(input, $.NSUTF8StringEncoding).js);
   if (value) {
     const target = $.NSURL.URLWithString(value);
     if (target.isNil()) return "[]";
@@ -95,11 +97,11 @@ function run() {
     for (let i = 0; i < handlers.count; i++) urls.push(handlers.objectAtIndex(i));
   } else {
     urls.push($.NSURL.fileURLWithPath("/System/Library/CoreServices/Finder.app"));
-    const roots = [$.NSHomeDirectory().js + "/Applications", "/Applications",
-      "/System/Applications", "/System/Library/CoreServices/Applications"];
     for (const dir of roots) {
+      if (!fm.fileExistsAtPath(dir)) continue;
       const entries = fm.enumeratorAtURLIncludingPropertiesForKeysOptionsErrorHandler(
         $.NSURL.fileURLWithPath(dir), [], 0, $());
+      if (!entries || entries.isNil()) continue;
       while (true) {
         const url = entries.nextObject;
         if (url.isNil()) break;
@@ -131,8 +133,10 @@ async function getApplications(target) {
     const value = String(target);
     url = /^[a-z][a-z0-9+.-]*:/i.test(value) ? new URL(value).href : pathToFileURL(value).href;
   }
+  const roots = [path.join(os.homedir(), "Applications"), "/Applications",
+    "/System/Applications", "/System/Library/CoreServices/Applications"];
   // URLs can contain secrets. Keep them out of the process list.
-  return JSON.parse(await invoke("/usr/bin/osascript", ["-l", "JavaScript", "-e", applicationQuery], JSON.stringify(url), true));
+  return JSON.parse(await invoke("/usr/bin/osascript", ["-l", "JavaScript", "-e", applicationQuery], JSON.stringify({ url, roots }), true));
 }
 
 async function open(target, application) {
