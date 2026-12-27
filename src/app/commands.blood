@@ -147,7 +147,10 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
             }
         }
         "snippets" | "create-snippet" | "quicklinks" | "create-quicklink" => shortcut_command(mut s, row.id)
-        "ai" => navigate(mut s, .Ask)
+        "ai" => {
+            expire_chat(mut s)
+            navigate(mut s, .Ask)
+        }
         "windows" => navigate(mut s, .Windows)
         "switch" | "switch-apps" => {
             navigate(mut s, .Switcher)
