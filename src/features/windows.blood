@@ -2,6 +2,7 @@ namespace bloodcast
 
 priv fn window_rows() -> Vec<Row> {
     let labels: Vec<str> = ["Left Half", "Right Half", "Top Half", "Bottom Half", "Top Left Quarter", "Top Right Quarter", "Bottom Left Quarter", "Bottom Right Quarter", "Maximize", "Center", "Restore Window", "Next Display", "Previous Display", "Left Third", "Center Third", "Right Third"]
+    if std.os.target() is .MacOs { labels.push("Center Half") }
     let rows: Vec<Row> = []
     for i in 0..labels.len() {
         rows.push(Row {

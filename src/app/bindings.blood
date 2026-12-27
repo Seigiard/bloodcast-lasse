@@ -36,9 +36,19 @@ priv fn chord(text: str) -> Option<(u32, u32, str)> {
     let parts = std.text.lower(text.replace(" ", "")).split("+")
     if parts.len() < 2 { return .None }
     let key = std.text.upper(parts[parts.len() - 1])
-    if key.len() != 1 { return .None }
-    let code = key.byte(0).to_u32()
-    if !(code >= 65 && code <= 90) && !(code >= 48 && code <= 57) { return .None }
+    let code = 0u32
+    if key.len() == 1 {
+        code = key.byte(0).to_u32()
+        if !(code >= 65 && code <= 90) && !(code >= 48 && code <= 57) { return .None }
+    } else if std.os.target() is .MacOs {
+        code = match key {
+            "LEFT" | "←" => 0xF702u32
+            "RIGHT" | "→" => 0xF703u32
+            "DOWN" | "↓" => 0xF701u32
+            "UP" | "↑" => 0xF700u32
+            _ => return .None
+        }
+    } else { return .None }
     let mods: u32 = 0
     for i in 0..parts.len() - 1 {
         let bit: u32 = match parts[i] {

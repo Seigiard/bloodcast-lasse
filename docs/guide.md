@@ -48,6 +48,10 @@ It uses Spotlight from your home folder on macOS and scans file names everywhere
 
 **Window Management** moves the app you were just using: halves, thirds, quarters, center, maximize, restore or another display. **Switch Windows** and **Switch Applications** jump to something already open.
 
+On macOS, repeat **Left Half**, **Right Half** or **Center Half** on the same window to cycle through half, one third and two thirds. Center Half varies the height on portrait displays. **Center** keeps the window's size. Changing the command, moving the window or resizing it manually starts a new cycle.
+
+In **Set Hotkey**, arrow names work with modifiers, for example `Ctrl+Shift+Cmd+Left`.
+
 macOS needs Accessibility access to move apps or pick individual windows. Linux needs X11 and an EWMH window manager. Wayland doesn't allow either.
 
 ## Snippets and Quicklinks
