@@ -10,7 +10,7 @@ Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
 | `↑` `↓` `Return` | Pick a result and run it |
 | `Tab` | Ask AI from the home page on a Mac, or change the filter elsewhere |
 | `⌘P` | Change the filter |
-| `⌘K` | Show actions for the selected result |
+| `⌘K` | Show actions for the selected result. Type to search them, or press `⌘1` to `⌘9` to run one |
 | `⌘,` | Open settings |
 | `Esc` | Clear the search, go back, then hide |
 
