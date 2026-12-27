@@ -28,7 +28,20 @@ The [guide](docs/guide.md) covers the rest: files, windows, emoji, system comman
 
 Open **Store** and search. Return shows the details, and Return again installs it.
 
-Extensions run as you, not in a sandbox, so only install ones you trust. The [bridge notes](bridge/README.md) list what's supported.
+Extensions run as you, not in a sandbox, so only install ones you trust.
+
+| What works | Mac | Linux and Windows |
+| --- | --- | --- |
+| Lists, grids and detail pages | Native, with sections, tags, markdown and images | Simple rows, tiles and text |
+| Forms | Native controls | One field at a time |
+| Actions and filters | Yes, with the extension's own shortcuts | Yes, without its shortcuts |
+| Toasts and confirmations | Yes | Yes |
+| Settings, storage and copying text | Yes | Yes |
+| Signing in, like Linear and GitHub | Brand new and barely tested | Mostly not yet |
+
+Not yet: menu bar commands, password fields, Raycast AI, reading selected text, opening one command from another, background refresh, and extensions that need Swift or Rust helpers.
+
+The [bridge notes](bridge/README.md) have the details.
 
 ## The code
 
