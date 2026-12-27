@@ -1953,7 +1953,7 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
 }
 
 void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
-    const wchar_t *titles[] = {L"Edit Note", L"New Note", L"Edit Snippet", L"New Snippet", L"Edit Quicklink", L"New Quicklink"};
+    const wchar_t *titles[] = {L"Edit Note", L"New Note", L"Edit Snippet", L"New Snippet", L"Edit Quicklink", L"New Quicklink", L"Edit AI Command", L"New AI Command"};
     if (fresh >= ARRAYSIZE(titles)) fresh = 0;
     if (!newDialog(titles[fresh], 540, 396, 23)) return;
     ui.editorKind = fresh;
@@ -1980,7 +1980,8 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
     SendMessageW(ui.note, EM_REPLACESEL, FALSE, (LPARAM)(blankTemplate ? L"Name: \r\nKeyword: \r\n" : text));
     free(text);
     SendMessageW(ui.note, EM_EMPTYUNDOBUFFER, 0, 0);
-    const wchar_t *hint = fresh >= 4 ? L"Name, keyword, then the URL on line 3." :
+    const wchar_t *hint = fresh >= 6 ? L"Name, keyword, then the prompt. {selection} is the selected text." :
+                          fresh >= 4 ? L"Name, keyword, then the URL on line 3." :
                           fresh >= 2 ? L"Name, keyword, then the snippet text." : L"Ctrl + S to save";
     ui.hintLabel = setting(0, hint, SS_CENTERIMAGE, 16, 350, 300, 30);
     setting(IDCANCEL, L"Cancel", BS_PUSHBUTTON, 336, 350, 90, 30);

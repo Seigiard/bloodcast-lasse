@@ -87,8 +87,8 @@ priv struct State {
     chat: Vec<Turn> = []
     chat_at: u64 = 0
     chat_provider: str = ""
-    // the answer replaces selected text, so pasting it is the main action
-    chat_pastes: bool = false
+    // pasting the answer: 0 not offered, 1 offered, 2 the main action because it replaces the selection
+    chat_paste: u64 = 0
     asked: str = ""
     asked_title: str = ""
     columns: u64 = 0

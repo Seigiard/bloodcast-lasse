@@ -58,8 +58,8 @@ uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, siz
 
 void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
     @autoreleasepool {
-        NSArray *names = @[@"Edit Note", @"New Note", @"Edit Snippet", @"New Snippet", @"Edit Quicklink", @"New Quicklink"];
-        Preferences *window = auxiliary(names[MIN(fresh,5)], 604, 394);
+        NSArray *names = @[@"Edit Note", @"New Note", @"Edit Snippet", @"New Snippet", @"Edit Quicklink", @"New Quicklink", @"Edit AI Command", @"New AI Command"];
+        Preferences *window = auxiliary(names[MIN(fresh,7)], 604, 394);
         app.editor = window;
         window.styleMask |= NSWindowStyleMaskResizable;
         window.contentMinSize = NSMakeSize(476, 256);
@@ -77,10 +77,11 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
         text.textContainerInset = NSMakeSize(18, 18);
         text.font = [NSFont systemFontOfSize:15];
         text.string = str(content, len);
-        [text setAccessibilityLabel:fresh < 2 ? @"Note text" : @"Name, keyword and template"];
+        [text setAccessibilityLabel:fresh < 2 ? @"Note text" : fresh >= 6 ? @"Name, keyword and prompt" : @"Name, keyword and template"];
         [body addSubview:area];
-        NSString *guide = fresh < 2 ? @"The first line is the title." : @"Name and keyword first, then your template.";
-        NSTextField *hint = label(guide, NSMakeRect(18, 17, 350, 18), 12, NSFontWeightRegular, NSColor.secondaryLabelColor);
+        NSString *guide = fresh < 2 ? @"The first line is the title." :
+            fresh >= 6 ? @"Name and keyword first, then your prompt. {selection} is the selected text." : @"Name and keyword first, then your template.";
+        NSTextField *hint = label(guide, NSMakeRect(18, 17, 375, 18), 12, NSFontWeightRegular, NSColor.secondaryLabelColor);
         [body addSubview:hint];
         NSButton *cancel = [NSButton buttonWithTitle:@"Cancel" target:window action:@selector(performClose:)];
         NSButton *save = [NSButton buttonWithTitle:fresh < 2 ? @"Save Note" : @"Save" target:app action:@selector(saveNote:)];

@@ -1808,7 +1808,7 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
         gtk_window_present(GTK_WINDOW(editor));
         return;
     }
-    static const char *titles[] = {"Edit Note", "New Note", "Edit Snippet", "New Snippet", "Edit Quicklink", "New Quicklink"};
+    static const char *titles[] = {"Edit Note", "New Note", "Edit Snippet", "New Snippet", "Edit Quicklink", "New Quicklink", "Edit AI Command", "New AI Command"};
     editor = secondary_window(titles[fresh < G_N_ELEMENTS(titles) ? fresh : 0], TRUE);
     gtk_window_set_default_size(GTK_WINDOW(editor), 540, 360);
     g_signal_connect(editor, "destroy", G_CALLBACK(note_closed), NULL);
@@ -1822,14 +1822,15 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
     GtkWidget *overlay = gtk_overlay_new();
     pack(box, overlay, TRUE);
     note_view = gtk_text_view_new();
-    atk_object_set_name(gtk_widget_get_accessible(note_view), fresh >= 4 ? "Quicklink" : fresh >= 2 ? "Snippet" : "Note");
+    atk_object_set_name(gtk_widget_get_accessible(note_view), fresh >= 6 ? "AI Command" : fresh >= 4 ? "Quicklink" : fresh >= 2 ? "Snippet" : "Note");
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(note_view), GTK_WRAP_WORD_CHAR);
     gtk_text_view_set_left_margin(GTK_TEXT_VIEW(note_view), 18);
     gtk_text_view_set_right_margin(GTK_TEXT_VIEW(note_view), 18);
     gtk_text_view_set_top_margin(GTK_TEXT_VIEW(note_view), 16);
     gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(note_view), 16);
     gtk_container_add(GTK_CONTAINER(overlay), scroller(note_view));
-    note_hint = gtk_label_new(fresh >= 4 ? "Name: …\nKeyword: …\nURL" :
+    note_hint = gtk_label_new(fresh >= 6 ? "Name: …\nKeyword: …\nPrompt, with {selection} for the selected text" :
+                              fresh >= 4 ? "Name: …\nKeyword: …\nURL" :
                               fresh >= 2 ? "Name: …\nKeyword: …\nSnippet text" : "The first line becomes the note title.");
     gtk_style_context_add_class(gtk_widget_get_style_context(note_hint), "dim-label");
     gtk_label_set_xalign(GTK_LABEL(note_hint), 0);

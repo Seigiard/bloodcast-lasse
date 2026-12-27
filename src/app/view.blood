@@ -187,6 +187,7 @@ priv fn meta(row: Row) -> str {
         .Target => row.info.clone()
         .Snippet => "Snippet"
         .Quicklink => "Quicklink"
+        .Prompt => "AI Command"
         .Web => "Quicklink"
         .Extension => "Extension"
         .Command => if row.subtitle.is_empty() { "Command" } else { "" }

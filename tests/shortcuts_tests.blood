@@ -22,7 +22,7 @@ test "shortcut search, rename and delete survive restart without storing prompt 
         assert save_shortcut(mut s, "Name: Sign off\r\nKeyword: clip\r\nThanks,\r\n{argument}\r\n") == ""
         let id = s.rows[s.selected].id.clone()
         assert actions(s)[0] == "Paste to Active App"
-        s.shortcuts.link = true
+        s.shortcuts.library = .Quicklinks
         s.shortcuts.editing = ""
         assert save_shortcut(mut s, "Name: Lookup\nKeyword: look\nhttps://example.org/?s={query}") == ""
         let restored = State { home: "/", data: "/", assets: ".", catalog: builtins() }
@@ -40,7 +40,7 @@ test "shortcut search, rename and delete survive restart without storing prompt 
         assert save_shortcut(mut restored, "Name: Intro\nKeyword: hello\nHi!") == ""
         assert restored.rows[restored.selected].id == id
         assert restored.rows[restored.selected].title == "Intro"
-        assert delete_shortcut(mut restored, false, id) == ""
+        assert delete_shortcut(mut restored, .Snippets, id) == ""
         read_shortcuts(mut s)
         assert s.shortcuts.snippets.is_empty()
         assert s.shortcuts.quicklinks.len() == 1
@@ -65,16 +65,16 @@ test "shortcuts reject conflicts, invalid drafts and damaged files without losin
         assert std.sys.Fs.read_text("/snippets.json")? == "[]"
         std.sys.Fs.write_atomic("/snippets.json", "damaged")?
         let id = s.shortcuts.snippets[0].id.clone()
-        assert delete_shortcut(mut s, false, id) != ""
+        assert delete_shortcut(mut s, .Snippets, id) != ""
         assert std.sys.Fs.read_text("/snippets.json")? == "damaged"
         assert s.shortcuts.snippets.len() == 2
     }
 }
 
 test "quicklink prompts stay local and keep the chosen action while typing" {
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Process.Test, Native } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Process.Test, std.sys.Env.Test, Native } {
         let s = State { home: "/", data: "/", assets: "." }
-        s.shortcuts.link = true
+        s.shortcuts.library = .Quicklinks
         assert save_shortcut(mut s, "Name: Lookup\nKeyword: go\nhttps://example.org/?q={query}") == ""
         let row = s.rows[s.selected].clone()
         shortcut_action(mut s, row, "Copy URL")
@@ -110,5 +110,42 @@ test "snippet keywords reach the native watcher and expansion picks the right sn
         assert found.name == "Greeting" && takes_input(found)
         let .Some(plain) = find_snippet(s, address) else { assert false; return }
         assert !takes_input(plain)
+    }
+}
+
+test "custom AI commands save to their own file, share keywords and run as a new chat" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Process.Test, std.sys.Env.Test, Native } {
+        let s = State { home: "/", data: "/", assets: ".", catalog: builtins() }
+        s.settings.ask_provider = "openai"
+        assert save_shortcut(mut s, "Name: Snip\nKeyword: tr\nhello") == ""
+        s.shortcuts.library = .Prompts
+        s.shortcuts.editing = ""
+        assert save_shortcut(mut s, "Name: Translate\nKeyword: TR\nTranslate to Danish:\n{selection}") != ""
+        assert save_shortcut(mut s, "Name: Translate\nKeyword: dk\nTranslate to Danish:\n{selection}") == ""
+        assert save_shortcut(mut s, "Name: Idea\nKeyword: \nGive me one idea for {argument} on {date}") == ""
+        assert std.sys.Fs.read_text("/ai-commands.json")?.contains("Translate to Danish")
+        assert !std.sys.Fs.read_text("/snippets.json")?.contains("Translate")
+        assert s.page == .Home && s.rows[s.selected].title == "Idea"
+        let restored = State { home: "/", data: "/", assets: ".", catalog: builtins() }
+        read_shortcuts(mut restored)
+        assert restored.shortcuts.prompts.len() == 2 && restored.shortcuts.snippets.len() == 1
+        let rows = restored.catalog.filter { row => row.kind == .Prompt }
+        assert rows.len() == 2 && rows[0].actions == ["Run on Selection", "Edit AI Command", "Delete AI Command…"]
+        assert rows[1].actions[0] == "Ask AI" && meta(rows[0]) == "AI Command" && can_pin(rows[0])
+        assert shortcut_problem(Shortcut { name: "Big", body: "x".repeat(8001) }, .Prompts) != ""
+        // a prompt without {selection} asks for its argument, then opens a chat
+        let idea = s.rows[s.selected].clone()
+        shortcut_action(mut s, idea, "Ask AI")
+        assert s.page == .Substitute && actions(s) == ["Ask AI"]
+        s.query = "dinner"
+        refresh(mut s)
+        shortcut_action(mut s, idea, "Ask AI")
+        assert s.page == .Ask && s.asking && s.chat_paste == 0 && s.outbox.len() == 1
+        assert s.outbox[0].contains("Give me one idea for dinner on ") && !s.outbox[0].contains("{date}")
+        assert expand_shortcut(Shortcut { name: "n", body: "a {selection} b" }, false, Substitutions { selection: "x" }) == "a x b"
+        assert expand_shortcut(Shortcut { name: "n", body: "https://x.org/{selection}" }, true, Substitutions { selection: "x" }) == "https://x.org/{selection}"
+        let id = restored.shortcuts.prompts[0].id.clone()
+        assert id.starts_with("prompt-") && delete_shortcut(mut restored, .Prompts, id) == ""
+        assert restored.shortcuts.prompts.len() == 1
     }
 }

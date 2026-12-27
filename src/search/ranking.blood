@@ -56,7 +56,7 @@ priv fn rank(source: Vec<Row>, query: str, settings: Settings, home: bool) -> Ve
             if bindings.lookup(item.id) is .Some(at) { b = settings.bindings[at].clone() }
         }
         if !q.is_empty() && b.alias == q { weight = 1300 }
-        else if !q.is_empty() && (item.kind == .Snippet || item.kind == .Quicklink) && std.text.lower(item.keywords) == q { weight = 1100 }
+        else if !q.is_empty() && (item.kind == .Snippet || item.kind == .Quicklink || item.kind == .Prompt) && std.text.lower(item.keywords) == q { weight = 1100 }
         else if !q.is_empty() && b.alias.starts_with(q) && weight < 800 { weight = 800 }
         if weight == 0 && !item.keywords.is_empty() && std.text.lower(item.keywords).contains(q) { weight = 150 }
         if weight == 0 { continue }

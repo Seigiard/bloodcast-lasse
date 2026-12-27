@@ -22,7 +22,7 @@ priv fn expire_chat(mut s: State) needs { std.sys.Clock } {
 
 priv fn clear_chat(mut s: State) {
     s.chat.clear()
-    s.chat_pastes = false
+    s.chat_paste = 0
     s.answer = ""
 }
 

@@ -69,7 +69,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
         return
     }
     if row.kind == .Extension && index != 0 && label == stop_label(row) { turn_off(mut s, row.id); refresh(mut s); return }
-    if row.kind == .Snippet || row.kind == .Quicklink {
+    if row.kind == .Snippet || row.kind == .Quicklink || row.kind == .Prompt {
         if index == 0 { record_launch(mut s, row) }
         shortcut_action(mut s, row, label)
         if label.starts_with("Delete ") { s.binding_cleanup = true }
@@ -149,7 +149,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
                 request_job(mut s, move rates_job())
             }
         }
-        "snippets" | "create-snippet" | "quicklinks" | "create-quicklink" => shortcut_command(mut s, row.id)
+        "snippets" | "create-snippet" | "quicklinks" | "create-quicklink" | "create-ai-command" => shortcut_command(mut s, row.id)
         "ai" => {
             expire_chat(mut s)
             navigate(mut s, .Ask)

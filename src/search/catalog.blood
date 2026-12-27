@@ -2,7 +2,7 @@ namespace bloodcast
 
 @derive(Copy, Eq)
 priv enum Kind {
-    App, File, Folder, Web, Copy, Extension, Result, Command, Note, Clip, Product, Snippet, Quicklink, Target, Emoji, Fallback
+    App, File, Folder, Web, Copy, Extension, Result, Command, Note, Clip, Product, Snippet, Quicklink, Prompt, Target, Emoji, Fallback
 }
 
 @derive(std.Json)
@@ -80,6 +80,7 @@ priv fn builtins() -> Vec<Row> {
         Row { id: "create-snippet", title: "Create Snippet", icon: "pen", keywords: "new text expansion" },
         Row { id: "quicklinks", title: "Search Quicklinks", icon: "link", keywords: "bookmarks websites" },
         Row { id: "create-quicklink", title: "Create Quicklink", icon: "plus", keywords: "new bookmark url" },
+        Row { id: "create-ai-command", title: "Create AI Command", icon: "sparkles", keywords: "new custom prompt ai" },
         Row { id: "rates", title: "Refresh Exchange Rates", icon: "currency-sign", keywords: "currency ECB money" },
         Row { id: "vault", title: "Encrypted Clipboard History", icon: "lock", keywords: "save clipboard persistence" },
         Row { id: "files", title: "Search Files", icon: "folder", keywords: "finder browse folders" },

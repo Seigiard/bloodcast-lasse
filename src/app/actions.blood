@@ -6,6 +6,7 @@ priv fn action_title(row: Row) -> str {
         .App => "Open Application"
         .Target => "Switch To"
         .Snippet | .Quicklink => "Open"
+        .Prompt => "Ask AI"
         .File => "Open File"
         .Folder => "Browse Folder"
         .Web => "Open in Browser"
@@ -31,7 +32,7 @@ priv fn action_title(row: Row) -> str {
 }
 
 priv fn can_pin(r: Row) -> bool {
-    r.kind == .App || r.kind == .Command || r.kind == .Extension || r.kind == .Snippet || r.kind == .Quicklink
+    r.kind == .App || r.kind == .Command || r.kind == .Extension || r.kind == .Snippet || r.kind == .Quicklink || r.kind == .Prompt
 }
 
 priv fn actions(s: State) -> Vec<str> {
@@ -54,7 +55,7 @@ priv fn actions(s: State) -> Vec<str> {
     } else if row.kind == .Copy && !row.subtitle.is_empty() {
         labels.push("Copy Expression")
     }
-    if can_pin(row) && (s.page == .Home || s.page == .Windows || s.page == .Bindings || row.kind == .Extension || row.kind == .Snippet || row.kind == .Quicklink) {
+    if can_pin(row) && (s.page == .Home || s.page == .Windows || s.page == .Bindings || row.kind == .Extension || row.kind == .Snippet || row.kind == .Quicklink || row.kind == .Prompt) {
         labels.push("Set Alias")
         labels.push("Set Hotkey")
     }
