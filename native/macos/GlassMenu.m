@@ -1,11 +1,20 @@
 #import "Launcher.h"
 
+static const CGFloat rowHeight = 30, searchHeight = 40;
+
 @interface GlassMenu ()
-@property NSArray<NSMenuItem *> *items;
+@property NSArray<NSMenuItem *> *every, *items;
 @property NSMutableArray<NSButton *> *buttons;
 @property NSInteger current;
-@property NSString *prefix;
+@property NSString *prefix, *query;
 @property NSTimeInterval lastKey;
+@property BOOL above, pictures, searchable;
+@property NSPoint edge;
+@property CGFloat width;
+@property NSView *list;
+@property NSScrollView *scroll;
+@property NSTextField *search;
+@property NSView *caret;
 @end
 
 @implementation GlassMenu
@@ -19,8 +28,14 @@ static NSString *keysText(NSMenuItem *item) {
     return [@[flags & NSEventModifierFlagControl ? @"⌃" : @"", flags & NSEventModifierFlagOption ? @"⌥" : @"", flags & NSEventModifierFlagShift ? @"⇧" : @"",
               flags & NSEventModifierFlagCommand ? @"⌘" : @"", names[key] ?: key.uppercaseString] componentsJoinedByString:@""];
 }
+static BOOL matches(NSMenuItem *item, NSArray<NSString *> *words) {
+    for (NSString *word in words)
+        if ([item.title rangeOfString:word options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].location == NSNotFound) return NO;
+    return YES;
+}
 - (void)step:(NSInteger)by {
     NSInteger count = _items.count, next = _current;
+    if (![_items indexesOfObjectsPassingTest:^BOOL(NSMenuItem *item, NSUInteger i, BOOL *stop) { return selectable(item); }].count) return;
     do next = (next + by + count) % count; while (!selectable(_items[next]));
     [self focusItem:next scroll:YES];
 }
@@ -31,15 +46,71 @@ static NSString *keysText(NSMenuItem *item) {
     shade(row, row.layer, 0.13);
     if (scroll) [row scrollRectToVisible:row.bounds];
 }
+- (void)blink {
+    [_caret.layer removeAllAnimations];
+    if (reduceMotion()) return;
+    CAKeyframeAnimation *blink = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+    blink.values = @[@1, @0];
+    blink.keyTimes = @[@0, @0.5];
+    blink.calculationMode = kCAAnimationDiscrete;
+    blink.duration = 1.06;
+    blink.beginTime = CACurrentMediaTime() + 0.5;
+    blink.repeatCount = HUGE_VALF;
+    [_caret.layer addAnimation:blink forKey:@"blink"];
+}
+- (void)type:(NSString *)query {
+    if ([query isEqual:_query]) return;
+    _query = query;
+    [self reload];
+    [self step:1];
+}
+- (BOOL)edit:(NSEvent *)event {
+    NSEventModifierFlags held = event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption);
+    if (event.keyCode == kVK_Delete) {
+        if (!_query.length) return YES;
+        if (held & NSEventModifierFlagOption) {
+            NSString *kept = [_query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            NSRange space = [kept rangeOfCharacterFromSet:NSCharacterSet.whitespaceCharacterSet options:NSBackwardsSearch];
+            [self type:space.location == NSNotFound ? @"" : [kept substringToIndex:space.location + 1]];
+        } else [self type:[_query substringToIndex:[_query rangeOfComposedCharacterSequenceAtIndex:_query.length - 1].location]];
+        return YES;
+    }
+    NSString *typed = event.characters;
+    if (held & (NSEventModifierFlagCommand | NSEventModifierFlagControl) || !typed.length) return NO;
+    unichar first = [typed characterAtIndex:0];
+    if ([typed rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound || (first >= 0xF700 && first <= 0xF8FF)) return NO;
+    if (!_query.length && ![typed stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length) return YES;
+    [self type:[_query stringByAppendingString:typed]];
+    return YES;
+}
 - (BOOL)handleKey:(NSEvent *)event {
     NSInteger count = _items.count;
     if (event.modifierFlags & NSEventModifierFlagCommand) {
+        NSEventModifierFlags held = event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift);
+        if (_searchable && held == NSEventModifierFlagCommand && event.keyCode == kVK_Delete) {
+            [self type:@""];
+            return YES;
+        }
+        if (_searchable && held == NSEventModifierFlagCommand && event.keyCode == kVK_ANSI_V) {
+            NSString *pasted = [[NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].firstObject;
+            if (pasted.length) [self type:[_query stringByAppendingString:pasted]];
+            return YES;
+        }
         if (event.keyCode != kVK_ANSI_P && event.keyCode != kVK_ANSI_K) [NSApp sendEvent:event];
         return NO;
     }
     switch (event.keyCode) {
-        case kVK_Escape: return NO;
-        case kVK_Return: case kVK_ANSI_KeypadEnter: case kVK_Space:
+        case kVK_Escape:
+            if (!_query.length) return NO;
+            [self type:@""];
+            break;
+        case kVK_Return: case kVK_ANSI_KeypadEnter:
+            if (_current < 0) break;
+            emit((uint32_t)_items[_current].tag);
+            return NO;
+        case kVK_Space:
+            if (_searchable) { [self edit:event]; break; }
+            if (_current < 0) break;
             emit((uint32_t)_items[_current].tag);
             return NO;
         case kVK_UpArrow: [self step:-1]; break;
@@ -47,6 +118,7 @@ static NSString *keysText(NSMenuItem *item) {
         case kVK_Home: _current = count - 1; [self step:1]; break;
         case kVK_End: _current = 0; [self step:-1]; break;
         default: {
+            if (_searchable) { [self edit:event]; break; }
             NSString *key = event.charactersIgnoringModifiers.lowercaseString;
             if (!key.length) break;
             _prefix = event.timestamp - _lastKey < 0.65 && _prefix ? [_prefix stringByAppendingString:key] : key;
@@ -61,54 +133,31 @@ static NSString *keysText(NSMenuItem *item) {
     }
     return YES;
 }
-- (void)present:(NSMenu *)menu from:(NSButton *)anchor {
-    BOOL leading = anchor == app.launcherMenu, above = leading || anchor == app.actions;
-    _items = menu.itemArray;
+/** filter items by the query and lay the rows out again */
+- (void)reload {
+    NSArray<NSString *> *words = [[_query componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet]
+        filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]];
+    _items = words.count ? [_every objectsAtIndexes:[_every indexesOfObjectsPassingTest:^BOOL(NSMenuItem *item, NSUInteger i, BOOL *stop) {
+        return selectable(item) && matches(item, words);
+    }]] : _every;
     _buttons = [NSMutableArray new];
     _current = -1;
-    NSInteger checked = 0;
-    CGFloat width = above ? 232 : 188, rowHeight = 30;
-    NSFont *font = [NSFont systemFontOfSize:13];
-    BOOL pictures = NO;
-    for (NSMenuItem *item in _items) pictures |= item.representedObject[@"image"] != nil || (!above && item.image);
     CGFloat contentHeight = 0;
-    for (NSMenuItem *item in _items) {
-        CGFloat keys = ceil([keysText(item) ?: @"" sizeWithAttributes:@{NSFontAttributeName:font}].width);
-        width = MAX(width, MIN(380, ceil([item.title sizeWithAttributes:@{NSFontAttributeName:font}].width) + MAX(60, keys + 40) + (pictures ? 24 : 0)));
-        contentHeight += item.separatorItem ? 11 : selectable(item) ? rowHeight : 24;
-    }
-    CGFloat top = contentHeight;
-    CGFloat height = MIN(contentHeight, 12 * rowHeight) + 12;
-    NSRect buttonFrame = [anchor convertRect:anchor.bounds toView:nil];
-    NSRect frame = NSMakeRect(NSMaxX(buttonFrame) - width, NSMinY(buttonFrame) - 6, width, height);
-    if (above) frame.origin = NSMakePoint(leading ? pillMargin : panelWidth - pillMargin - width, pillHeight + 2 * pillMargin);
-    if (!above) frame.origin.y -= height;
+    for (NSMenuItem *item in _items) contentHeight += item.separatorItem ? 11 : selectable(item) ? rowHeight : 24;
+    if (!_items.count) contentHeight = rowHeight;
+    CGFloat field = _searchable ? searchHeight : 0, visible = MIN(contentHeight, 12 * rowHeight), height = visible + 12 + field;
+    NSRect frame = NSMakeRect(_edge.x, _above ? _edge.y : _edge.y - height, _width, height);
     [self setFrame:[app.window convertRectToScreen:frame] display:NO];
-    self.appearance = app.window.appearance;
-    self.backgroundColor = NSColor.clearColor;
-    self.opaque = NO;
-    self.hasShadow = YES;
-    self.hidesOnDeactivate = NO;
-    self.acceptsMouseMovedEvents = YES;
-    self.animationBehavior = NSWindowAnimationBehaviorNone;
-    self.releasedWhenClosed = NO;
-    NSGlassEffectView *surface = [[NSGlassEffectView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
-    surface.style = NSGlassEffectViewStyleRegular;
-    surface.cornerRadius = 18;
-    NSView *content = [[NSView alloc] initWithFrame:surface.bounds];
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSInsetRect(content.bounds, 6, 6)];
-    scroll.drawsBackground = NO;
-    scroll.scrollerStyle = NSScrollerStyleOverlay;
-    scroll.hasVerticalScroller = contentHeight > scroll.frame.size.height;
-    scroll.verticalScroller.controlSize = NSControlSizeSmall;
-    scroll.autohidesScrollers = YES;
-    NSView *list = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, scroll.contentSize.width, contentHeight)];
+    _scroll.frame = NSMakeRect(6, field + 6, _width - 12, visible);
+    _scroll.hasVerticalScroller = contentHeight > visible;
+    _list = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, _scroll.contentSize.width, contentHeight)];
+    NSFont *font = [NSFont systemFontOfSize:13];
+    CGFloat top = contentHeight;
     for (NSMenuItem *item in _items) {
-        NSInteger i = _buttons.count;
         CGFloat tall = item.separatorItem ? 11 : selectable(item) ? rowHeight : 24;
         top -= tall;
         NSButton *button = [NSButton buttonWithTitle:@"" target:app action:@selector(button:)];
-        button.frame = NSMakeRect(0, top, list.frame.size.width, tall);
+        button.frame = NSMakeRect(0, top, _list.frame.size.width, tall);
         if (!selectable(item)) {
             button.bordered = NO;
             button.enabled = NO;
@@ -116,7 +165,7 @@ static NSString *keysText(NSMenuItem *item) {
             rule.boxType = NSBoxSeparator;
             [button addSubview:item.separatorItem ? rule : label(item.title, NSMakeRect(10, 3, NSWidth(button.frame) - 20, 15), 11, NSFontWeightMedium, subdued())];
             [_buttons addObject:button];
-            [list addSubview:button];
+            [_list addSubview:button];
             continue;
         }
         button.tag = item.tag;
@@ -124,12 +173,12 @@ static NSString *keysText(NSMenuItem *item) {
         button.wantsLayer = YES;
         button.layer.cornerRadius = 11;
         [button setAccessibilityLabel:item.title];
-        CGFloat inset = (above ? 10 : 27) + (pictures ? 24 : 0);
+        CGFloat inset = (_above ? 10 : 27) + (_pictures ? 24 : 0);
         NSString *keys = item.state == NSControlStateValueOn ? nil : keysText(item);
-        CGFloat room = above ? MAX(42, ceil([keys ?: @"" sizeWithAttributes:@{NSFontAttributeName:font}].width) + 18) : 10;
+        CGFloat room = _above ? MAX(42, ceil([keys ?: @"" sizeWithAttributes:@{NSFontAttributeName:font}].width) + 18) : 10;
         BOOL destructive = [item.representedObject[@"destructive"] boolValue];
         [button addSubview:label(item.title, NSMakeRect(inset, 6, button.frame.size.width - inset - room, 18), 13, NSFontWeightRegular, destructive ? NSColor.systemRedColor : NSColor.labelColor)];
-        if (pictures) {
+        if (_pictures) {
             NSImageView *mark = [[NSImageView alloc] initWithFrame:NSMakeRect(inset - 24, 7, 16, 16)];
             mark.imageScaling = NSImageScaleProportionallyDown;
             mark.contentTintColor = NSColor.labelColor;
@@ -137,7 +186,6 @@ static NSString *keysText(NSMenuItem *item) {
             [button addSubview:mark];
         }
         if (item.state == NSControlStateValueOn) {
-            checked = i;
             [button setAccessibilitySelected:YES];
             [button addSubview:label(@"✓", NSMakeRect(8, 6, 17, 18), 13, NSFontWeightMedium, NSColor.labelColor)];
         } else if (keys.length) {
@@ -146,17 +194,80 @@ static NSString *keysText(NSMenuItem *item) {
             [button addSubview:hint];
         }
         [_buttons addObject:button];
-        [list addSubview:button];
+        [_list addSubview:button];
     }
-    scroll.documentView = list;
-    [content addSubview:scroll];
+    if (!_items.count) {
+        NSTextField *none = label(@"No Results", NSMakeRect(0, 6, _list.frame.size.width, 18), 13, NSFontWeightRegular, subdued());
+        none.alignment = NSTextAlignmentCenter;
+        [_list addSubview:none];
+    }
+    _scroll.documentView = _list;
+    [_list scrollPoint:NSMakePoint(0, contentHeight)];
+    if (!_searchable) return;
+    _search.stringValue = _query.length ? _query : @"Search for actions…";
+    _search.textColor = _query.length ? NSColor.labelColor : subdued();
+    CGFloat typed = _query.length ? ceil([_query sizeWithAttributes:@{NSFontAttributeName:_search.font}].width) : 0;
+    _caret.frame = NSMakeRect(MIN(NSMinX(_search.frame) + typed, NSMaxX(_search.frame)), 12, 1.5, 16);
+    [self blink];
+}
+- (void)present:(NSMenu *)menu from:(NSButton *)anchor {
+    BOOL leading = anchor == app.launcherMenu;
+    _above = leading || anchor == app.actions;
+    _searchable = anchor == app.actions;
+    _every = menu.itemArray;
+    _query = @"";
+    _width = _above ? 232 : 188;
+    NSFont *font = [NSFont systemFontOfSize:13];
+    for (NSMenuItem *item in _every) _pictures |= item.representedObject[@"image"] != nil || (!_above && item.image);
+    for (NSMenuItem *item in _every) {
+        CGFloat keys = ceil([keysText(item) ?: @"" sizeWithAttributes:@{NSFontAttributeName:font}].width);
+        _width = MAX(_width, MIN(380, ceil([item.title sizeWithAttributes:@{NSFontAttributeName:font}].width) + MAX(60, keys + 40) + (_pictures ? 24 : 0)));
+    }
+    if (_searchable) _width = MAX(_width, 280);
+    NSRect buttonFrame = [anchor convertRect:anchor.bounds toView:nil];
+    _edge = _above ? NSMakePoint(leading ? pillMargin : panelWidth - pillMargin - _width, pillHeight + 2 * pillMargin)
+                   : NSMakePoint(NSMaxX(buttonFrame) - _width, NSMinY(buttonFrame) - 6);
+    self.appearance = app.window.appearance;
+    self.backgroundColor = NSColor.clearColor;
+    self.opaque = NO;
+    self.hasShadow = YES;
+    self.hidesOnDeactivate = NO;
+    self.acceptsMouseMovedEvents = YES;
+    self.animationBehavior = NSWindowAnimationBehaviorNone;
+    self.releasedWhenClosed = NO;
+    NSGlassEffectView *surface = [[NSGlassEffectView alloc] initWithFrame:NSMakeRect(0, 0, _width, 100)];
+    surface.style = NSGlassEffectViewStyleRegular;
+    surface.cornerRadius = 18;
+    surface.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    NSView *content = [[NSView alloc] initWithFrame:surface.bounds];
+    content.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    _scroll = [[NSScrollView alloc] initWithFrame:NSInsetRect(content.bounds, 6, 6)];
+    _scroll.drawsBackground = NO;
+    _scroll.scrollerStyle = NSScrollerStyleOverlay;
+    _scroll.verticalScroller.controlSize = NSControlSizeSmall;
+    _scroll.autohidesScrollers = YES;
+    [content addSubview:_scroll];
+    if (_searchable) {
+        NSBox *rule = [[NSBox alloc] initWithFrame:NSMakeRect(0, searchHeight, _width, 1)];
+        rule.boxType = NSBoxSeparator;
+        _search = label(@"", NSMakeRect(16, 11, _width - 32, 18), 13, NSFontWeightRegular, subdued());
+        _search.lineBreakMode = NSLineBreakByTruncatingHead;
+        _caret = [[NSView alloc] initWithFrame:NSZeroRect];
+        _caret.wantsLayer = YES;
+        _caret.layer.cornerRadius = 0.75;
+        [app.window.effectiveAppearance performAsCurrentDrawingAppearance:^{ self.caret.layer.backgroundColor = NSColor.controlAccentColor.CGColor; }];
+        [content addSubview:rule];
+        [content addSubview:_search];
+        [content addSubview:_caret];
+    }
     surface.contentView = content;
     self.contentView = surface;
-    [list scrollPoint:NSMakePoint(0, contentHeight)];
-    if (selectable(_items[checked])) [self focusItem:checked scroll:YES];
+    [self reload];
+    NSInteger checked = [_items indexOfObjectPassingTest:^BOOL(NSMenuItem *item, NSUInteger i, BOOL *stop) { return selectable(item) && item.state == NSControlStateValueOn; }];
+    if (checked != NSNotFound) [self focusItem:checked scroll:YES];
     else [self step:1];
     [app.window addChildWindow:self ordered:NSWindowAbove];
-    arrive(surface, 0, above ? -6 : 6, 0.16);
+    arrive(surface, 0, _above ? -6 : 6, 0.16);
     while (app.window.keyWindow && !app.events.count) {
         @autoreleasepool {
             NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:0.25] inMode:NSDefaultRunLoopMode dequeue:YES];
@@ -174,7 +285,7 @@ static NSString *keysText(NSMenuItem *item) {
                 break;
             }
             if (e.type == NSEventTypeMouseMoved && e.window == self) {
-                NSPoint point = [list convertPoint:e.locationInWindow fromView:nil];
+                NSPoint point = [_list convertPoint:e.locationInWindow fromView:nil];
                 for (NSInteger i = 0; i < (NSInteger)_items.count; i++)
                     if (NSPointInRect(point, _buttons[i].frame) && selectable(_items[i]) && i != _current) [self focusItem:i scroll:NO];
             }
