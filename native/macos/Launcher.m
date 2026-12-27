@@ -115,6 +115,10 @@ static NSImage *panelMask(void) {
         }
     }
     if (nativeMenu) {
+        // A bare Return key equivalent can override the highlighted item in AppKit.
+        for (NSMenuItem *item in _menu.itemArray) {
+            if ([item.keyEquivalent isEqual:@"\r"] && item.keyEquivalentModifierMask == 0) item.keyEquivalent = @"";
+        }
         NSRect anchor = [button convertRect:button.bounds toView:_body];
         BOOL footer = button == _actions || button == _launcherMenu;
         NSPoint origin = NSMakePoint(button == _launcherMenu ? NSMinX(anchor) : NSMaxX(anchor) - _menu.size.width,
