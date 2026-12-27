@@ -58,7 +58,11 @@ Keyword: gh
 https://github.com/search?q={query}
 ```
 
-Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks can't read the clipboard. Type the keyword in Bloodcast to use one, or give it a hotkey. It doesn't watch what you type in other apps.
+Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks can't read the clipboard. Type the keyword in Bloodcast to use one, or give it a hotkey.
+
+On a Mac, typing a snippet's keyword in any app replaces it with the snippet right away, as long as the keyword starts a word. `addr` expands after a space or at the start of a line, but not inside `maddr`. Keywords that start with a symbol, like `;addr`, expand anywhere. Snippets with `{argument}` open Bloodcast to ask for it, then paste into the app you were typing in. Your clipboard is put back afterwards, and the snippet stays out of clipboard history.
+
+This needs Accessibility access and doesn't work in password fields. Turn it off with **Expand snippets** in **Settings → General**. If one keyword starts another, like `addr` and `address`, the shorter one always wins, so give them distinct keywords. Linux and Windows don't expand snippets in other apps yet.
 
 Templates are saved as plain text, so keep secrets out of them.
 
