@@ -80,5 +80,8 @@ test "macOS window commands accept arrow shortcuts and keep existing action IDs"
         let rows = window_rows()
         assert rows[9].title == "Center" && rows[9].id == "window:10"
         assert rows[16].title == "Center Half" && rows[16].window_action == 17
+    } else {
+        assert chord("Ctrl+Shift+Cmd+Left") is .None
+        assert !window_rows().any({ row => row.title == "Center Half" })
     }
 }
