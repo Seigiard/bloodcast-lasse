@@ -1,4 +1,5 @@
 #import "Launcher.h"
+#import "ShortcutKey.h"
 
 BOOL reduceMotion(void) {
     return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
@@ -111,8 +112,13 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
     if (event.type == NSEventTypeKeyDown) {
         trackRow(nil);
         if (extensionShortcut(event)) return;
-        if (event.modifierFlags & NSEventModifierFlagCommand) {
-            NSString *key = event.charactersIgnoringModifiers.lowercaseString;
+        NSEventModifierFlags held = shortcutModifiers(event);
+        if (held & NSEventModifierFlagCommand) {
+            if (event.keyCode == kVK_Return) { emit(formVisible() ? 4 : 29); return; }
+            if (event.keyCode == kVK_Delete && !formVisible()) { emit(30); return; }
+        }
+        if (held == NSEventModifierFlagCommand) {
+            NSString *key = shortcutKey(event);
             if ([key isEqual:@"k"]) { emit(6); return; }
             if ([key isEqual:@","]) { emit(8); return; }
             if ([key isEqual:@"q"]) { emit(11); return; }
@@ -121,11 +127,14 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
             if ([key isEqual:@"."]) { emit(27); return; }
             if ([key isEqual:@"p"]) { emit(33); return; }
             if ([key isEqual:@"f"]) { emit(28); return; }
-            if (event.keyCode == kVK_Return) { emit(formVisible() ? 4 : 29); return; }
-            if (event.keyCode == kVK_Delete && !formVisible()) { emit(30); return; }
             NSDictionary *edit = @{@"x":@"cut:", @"c":@"copy:", @"v":@"paste:", @"a":@"selectAll:", @"z":@"undo:"};
             NSString *selector = edit[key];
             if (selector && [NSApp sendAction:NSSelectorFromString(selector) to:nil from:self]) return;
+        } else if (held == (NSEventModifierFlagCommand | NSEventModifierFlagShift)) {
+            NSString *typed = [event charactersByApplyingModifiers:held];
+            if ([typed isEqual:@","]) { emit(8); return; }
+            if ([typed isEqual:@"."]) { emit(27); return; }
+            if ([shortcutKey(event) isEqual:@"z"] && [NSApp sendAction:@selector(redo:) to:nil from:self]) return;
         }
         BOOL composing = [self.firstResponder isKindOfClass:NSTextView.class] && [(NSTextView *)self.firstResponder hasMarkedText];
         if (formVisible()) {
@@ -165,27 +174,27 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
 - (BOOL)canBecomeMainWindow { return YES; }
 - (void)sendEvent:(NSEvent *)event {
     if (event.type == NSEventTypeKeyDown) {
-        BOOL command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;
-        if (command && event.keyCode == kVK_ANSI_S && self.save) {
+        NSEventModifierFlags held = shortcutModifiers(event);
+        NSString *key = held == NSEventModifierFlagCommand ? shortcutKey(event) : nil;
+        if ([key isEqual:@"s"] && self.save) {
             [self.save performClick:nil];
             return;
         }
-        if (event.keyCode == kVK_Escape || (command && event.keyCode == kVK_ANSI_W)) {
+        if (event.keyCode == kVK_Escape || [key isEqual:@"w"]) {
             [self performClose:nil];
             return;
         }
-        if (command && event.keyCode == kVK_ANSI_Q) { emit(11); return; }
-        if (command && [self.firstResponder isKindOfClass:NSTextView.class]) {
+        if ([key isEqual:@"q"]) { emit(11); return; }
+        if ([self.firstResponder isKindOfClass:NSTextView.class]) {
             NSTextView *view = (NSTextView *)self.firstResponder;
-            switch (event.keyCode) {
-                case kVK_ANSI_A: [view selectAll:nil]; return;
-                case kVK_ANSI_C: [view copy:nil]; return;
-                case kVK_ANSI_X: [view cut:nil]; return;
-                case kVK_ANSI_V: [view pasteAsPlainText:nil]; return;
-                case kVK_ANSI_Z:
-                    if (event.modifierFlags & NSEventModifierFlagShift) [view.undoManager redo];
-                    else [view.undoManager undo];
-                    return;
+            if ([key isEqual:@"a"]) { [view selectAll:nil]; return; }
+            if ([key isEqual:@"c"]) { [view copy:nil]; return; }
+            if ([key isEqual:@"x"]) { [view cut:nil]; return; }
+            if ([key isEqual:@"v"]) { [view pasteAsPlainText:nil]; return; }
+            if ([key isEqual:@"z"]) { [view.undoManager undo]; return; }
+            if (held == (NSEventModifierFlagCommand | NSEventModifierFlagShift) && [shortcutKey(event) isEqual:@"z"]) {
+                [view.undoManager redo];
+                return;
             }
         }
     }

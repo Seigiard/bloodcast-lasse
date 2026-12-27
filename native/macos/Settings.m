@@ -1,4 +1,5 @@
 #import "Launcher.h"
+#import "ShortcutKey.h"
 
 typedef NS_ENUM(NSInteger, SettingsPage) { General, Appearance, Clipboard, Extensions, AskAI };
 typedef NS_ENUM(NSInteger, LauncherDestination) {
@@ -189,7 +190,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 
 - (void)sendEvent:(NSEvent *)event {
     if (event.type == NSEventTypeKeyDown) {
-        if ((event.modifierFlags & NSEventModifierFlagCommand) && event.keyCode == kVK_ANSI_F) {
+        if (shortcutModifiers(event) == NSEventModifierFlagCommand && [shortcutKey(event) isEqual:@"f"]) {
             ((NSSplitViewController *)self.contentViewController).splitViewItems.firstObject.collapsed = NO;
             [self makeFirstResponder:_search];
             [_search selectText:nil];
