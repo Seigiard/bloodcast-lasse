@@ -194,6 +194,23 @@ uint32_t bc_lock(void) {
     return 1;
 }
 
+/**
+ * ask running copies of an app to quit, without needing automation consent
+ *
+ * @param path app bundle path
+ *
+ * @returns how many copies were asked
+ */
+uint32_t bc_quit(const uint8_t *path, size_t len) {
+    @autoreleasepool {
+        NSString *bundle = str(path, len).stringByStandardizingPath;
+        uint32_t asked = 0;
+        for (NSRunningApplication *running in NSWorkspace.sharedWorkspace.runningApplications)
+            if ([running.bundleURL.path.stringByStandardizingPath isEqual:bundle] && [running terminate]) asked++;
+        return asked;
+    }
+}
+
 uint32_t bc_zone_short(const uint8_t *name, size_t len, int64_t time, uint8_t *data, size_t cap) {
     @autoreleasepool {
         NSTimeZone *zone = len ? [NSTimeZone timeZoneWithName:str(name, len)] : NSTimeZone.localTimeZone;

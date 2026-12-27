@@ -86,3 +86,23 @@ test "the app worker scans nested app bundles, Start Menu links and desktop entr
         assert !same_apps(catalog, apps)
     }
 }
+
+test "only removable apps offer uninstall and an uninstalled app leaves search right away" {
+    let s = State { home: ".", assets: ".", data: ".", query: "tool", catalog: [
+        Row { id: "/Applications/Tool.app", title: "Tool", kind: .App, removable: true }
+        Row { id: "/System/Applications/Tool Kit.app", title: "Tool Kit", kind: .App }
+    ] }
+    s.settings.favorites.push("/Applications/Tool.app")
+    refresh(mut s)
+    let apps: u64 = 0
+    for i in 0..s.rows.len() {
+        if s.rows[i].kind != .App { continue }
+        s.selected = i
+        assert actions(s).contains("Uninstall Application…") == s.rows[i].removable
+        apps += 1
+    }
+    assert apps == 2
+    forget_app(mut s, "/Applications/Tool.app")
+    assert s.catalog.len() == 1 && !s.rows.any { row => row.title == "Tool" } && s.rows.any { row => row.title == "Tool Kit" }
+    assert s.settings.favorites.is_empty() && s.save
+}

@@ -16,6 +16,8 @@ priv extern service Native {
     fn layout(mode: u32, title: [u8], preview: [u8], info: [u8]) = "bc_layout"
     fn update() -> u32 = "bc_update"
     fn lock() -> u32 = "bc_lock"
+    // ask every running copy of the app at path to quit, returns how many were asked
+    fn quit(path: [u8]) -> u32 = "bc_quit"
     fn grid(data: [u8]) = "bc_grid"
     fn emoji_version() -> u32 = "bc_emoji_version"
     fn related(word: [u8], mut data: [u8]) -> u32 = "bc_related"

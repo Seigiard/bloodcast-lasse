@@ -93,6 +93,7 @@ priv struct State {
     system_busy: bool = false
     system_title: str = ""
     system_command: Vec<str> = []
+    uninstalling: str = ""
     moment: Moment = Moment {}
     places: Map<str, str> = Map.new()
     reading: Reading = Reading {}

@@ -2041,6 +2041,12 @@ uint32_t bc_update(void) { return 0; }
 
 uint32_t bc_lock(void) { return 0; }
 
+uint32_t bc_quit(const uint8_t *path, size_t len) {
+    (void)path;
+    (void)len;
+    return 0;
+}
+
 void bc_grid(const uint8_t *data, size_t len) {
     (void)data;
     (void)len;

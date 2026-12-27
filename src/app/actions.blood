@@ -60,5 +60,6 @@ priv fn actions(s: State) -> Vec<str> {
         labels.push("Configure Extension")
         if s.settings.background.contains(row.id) { labels.push(stop_label(row)) }
     }
+    if row.kind == .App && row.removable { labels.push("Uninstall Application…") }
     labels
 }

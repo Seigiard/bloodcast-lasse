@@ -86,6 +86,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
             return
         }
     }
+    if row.kind == .App && label == "Uninstall Application…" { uninstall_app(mut s, row); return }
     if label == "Put Answer in Search Bar" {
         s.query = row.id.clone()
         read_moment(mut s)
