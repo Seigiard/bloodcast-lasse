@@ -50,6 +50,7 @@ priv struct Reply {
     @std.Json(default: true) choice: u64
     @std.Json(default: true) error: str
     @std.Json(default: true) done: bool
+    @std.Json(default: true) hide: bool
     @std.Json(default: true) more: bool
     @std.Json(default: true) installed: bool
     @std.Json(default: true) id: str
@@ -173,6 +174,7 @@ priv fn receive(mut s: State, line: str) {
     if response.topic == "auth-close" { s.auth = false; return }
     if s.page != .Plugin { return }
     if response.done {
+        if response.hide { s.hide = true }
         s.plugin = ""
         navigate(mut s, .Home)
     } else {

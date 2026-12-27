@@ -176,6 +176,7 @@ async function start(context) {
       process.send({ topic: "auth", text: url, style: scheme });
     });
   }
+  let hide;
   let message = "";
   let style;
   let live;
@@ -237,7 +238,7 @@ async function start(context) {
       await toast.show();
       return toast;
     },
-    closeMainWindow: async () => {},
+    closeMainWindow: async () => { hide = true; },
     popToRoot: async () => {},
     async confirmAlert({ title, message = "", primaryAction, dismissAction }) {
       if (environment.launchType === "background") return false;
@@ -285,7 +286,7 @@ async function start(context) {
   }
   await Command(props);
   clearTimeout(live);
-  if (!views) process.send({ message, style: style === "animated" ? undefined : style, done: true });
+  if (!views) process.send({ hide, message, style: style === "animated" ? undefined : style, done: true });
 }
 
 process.once("message", (context) => start(context).catch((error) =>

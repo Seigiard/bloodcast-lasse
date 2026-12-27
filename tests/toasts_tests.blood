@@ -68,3 +68,15 @@ test "compact mode covers only an untouched home screen" {
     navigate(mut s, .Home)
     assert is_compact(s)
 }
+
+test "only an active extension that requested close hides the launcher on completion" {
+    let s = State { home: "/me", assets: ".", data: ".", catalog: builtins() }
+    receive(mut s, "{\"done\":true,\"hide\":true}")
+    assert !s.hide
+    navigate(mut s, .Plugin)
+    receive(mut s, "{\"done\":true}")
+    assert s.page == .Home && !s.hide
+    navigate(mut s, .Plugin)
+    receive(mut s, "{\"done\":true,\"hide\":true,\"message\":\"Playback changed\"}")
+    assert s.page == .Home && s.hide && s.notice == "Playback changed"
+}
