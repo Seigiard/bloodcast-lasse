@@ -134,6 +134,10 @@ To run one from source, open **Manage Extensions → Open Extensions Folder**, c
 
 Some extensions, such as Linear, ask you to sign in. On a Mac your browser opens, and Bloodcast keeps the sign-in in your Keychain. To log out, use `⌘K` → **Configure Extension** → `⌘K` → **Log Out**. On Linux and Windows most of these sign-ins don't work yet.
 
+If an extension needs settings first, such as an API key, Bloodcast shows them and then runs the command. Extensions that use Raycast AI ask the provider you chose in **Settings → Ask AI**, which can count toward your plan. They can't do that while running in the background.
+
+Some extensions work on the text you've selected in another app. On a Mac that needs Accessibility access. Apps that don't share their selection get a copy command instead, and your clipboard is put back afterwards.
+
 Some commands live in the Mac menu bar, and some run on a schedule. Both start after you run them once, and menu bar items come back when Bloodcast restarts. To stop one, select it and use `⌘K` → **Remove from Menu Bar** or **Turn Off Background Refresh**.
 
 Change an extension's settings with `⌘K` → **Configure Extension**. Passwords, tokens and API keys are saved in your system keyring, and a blank password field keeps the saved one. Everything else is plain text in `~/.bloodcast/storage`. The [bridge notes](../bridge/README.md) list what works and what doesn't.

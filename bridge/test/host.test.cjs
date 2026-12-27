@@ -203,7 +203,11 @@ test("required preferences and arguments are checked before loading the source",
       arguments: [{ name: "input", required: true }] }],
   });
   const run = { op: "run", id: "sample/run" };
-  assert.match((await send(run)).error, /preferences/);
+  const setup = await send({ ...run, args: { input: "abc" } });
+  assert.match(setup.detail, /needs a few settings/);
+  assert.deepEqual(setup.items.map(({ title }) => title), ["example · Command", "Save and Continue"]);
+  await send({ op: "field", id: "command:example", event: "change", value: "Typed", revision: 1 });
+  assert.equal((await send({ op: "submit", action: 0 })).message, "Typed");
   write("state/sample/preferences.json", '{"$commands":{"run":{"example":"Saved"}}}');
   assert.match((await send(run)).error, /arguments/);
   assert.equal((await send({ ...run, args: { input: "abc" } })).message, "Saved");

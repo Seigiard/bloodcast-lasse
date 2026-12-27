@@ -10,6 +10,14 @@ priv struct Argument {
     name: str
     placeholder: str
     required: bool
+    @std.Json(rename: "type") kind: str = "text"
+    @std.Json(rename: "data") choices: Vec<Choice> = []
+}
+
+@derive(std.Json)
+priv struct Choice {
+    title: str
+    value: str
 }
 
 priv struct Row {

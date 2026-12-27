@@ -28,6 +28,67 @@ uint32_t bc_paste(uint32_t kind, const uint8_t *data, size_t len) {
     }
 }
 
+static NSInteger seen = -1;
+
+static NSString *focusedSelection(pid_t process) {
+    AXUIElementRef target = AXUIElementCreateApplication(process);
+    AXUIElementSetMessagingTimeout(target, 0.4);
+    CFTypeRef focus = NULL, text = NULL;
+    if (AXUIElementCopyAttributeValue(target, kAXFocusedUIElementAttribute, &focus) == kAXErrorSuccess && focus)
+        AXUIElementCopyAttributeValue((AXUIElementRef)focus, kAXSelectedTextAttribute, &text);
+    if (focus) CFRelease(focus);
+    CFRelease(target);
+    id value = CFBridgingRelease(text);
+    return [value isKindOfClass:NSString.class] ? value : nil;
+}
+
+// Browsers and Electron apps don't always report a selection, so copy it and put the clipboard back.
+static NSString *copiedSelection(pid_t process) {
+    NSPasteboard *pb = NSPasteboard.generalPasteboard;
+    NSMutableArray *kept = [NSMutableArray new];
+    for (NSPasteboardItem *item in pb.pasteboardItems) {
+        NSPasteboardItem *copy = [NSPasteboardItem new];
+        for (NSPasteboardType type in item.types) {
+            NSData *data = [item dataForType:type];
+            if (data) [copy setData:data forType:type];
+        }
+        [kept addObject:copy];
+    }
+    NSInteger before = pb.changeCount;
+    for (int i = 0; i < 2; i++) {
+        CGEventRef e = CGEventCreateKeyboardEvent(NULL, kVK_ANSI_C, i == 0);
+        if (!e) return nil;
+        CGEventSetFlags(e, kCGEventFlagMaskCommand);
+        CGEventPostToPid(process, e);
+        CFRelease(e);
+    }
+    for (int i = 0; i < 40 && pb.changeCount == before; i++) usleep(10000);
+    if (pb.changeCount == before) return nil;
+    NSString *text = [pb.types containsObject:NSPasteboardTypeFileURL] ? nil : [pb stringForType:NSPasteboardTypeString];
+    [pb clearContents];
+    if (kept.count) [pb writeObjects:kept];
+    seen = pb.changeCount;
+    return text;
+}
+
+uint32_t bc_selection(uint8_t *out, size_t cap) {
+    @autoreleasepool {
+        // macOS explains the permission itself. Once per run is enough.
+        static BOOL asked;
+        BOOL trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt:@(!asked)});
+        asked = YES;
+        if (!trusted) return 0;
+        NSRunningApplication *target = app.shown ? app.previous : NSWorkspace.sharedWorkspace.frontmostApplication;
+        if (!target || target.terminated || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier) return 0;
+        NSString *text = focusedSelection(target.processIdentifier);
+        if (!text.length && CGPreflightPostEventAccess()) text = copiedSelection(target.processIdentifier);
+        NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+        if (!data.length || data.length > cap) return 0;
+        [data getBytes:out length:data.length];
+        return (uint32_t)data.length;
+    }
+}
+
 uint32_t bc_clipboard(uint8_t *text, size_t cap) {
     @autoreleasepool {
         NSPasteboard *pb = NSPasteboard.generalPasteboard;
@@ -39,8 +100,6 @@ uint32_t bc_clipboard(uint8_t *text, size_t cap) {
         return (uint32_t)data.length;
     }
 }
-
-static NSInteger seen = -1;
 
 uint32_t bc_copied(void) {
     @autoreleasepool {

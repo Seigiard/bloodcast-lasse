@@ -40,9 +40,11 @@ Extensions run as you, not in a sandbox, so only install ones you trust.
 | Password fields | Yes, saved in your Keychain | Yes, saved in your keyring |
 | Menu bar commands | Yes | No, same as Raycast on Windows |
 | Background refresh and opening other commands | Yes | Yes |
+| Raycast AI | Yes, through your Ask AI provider | Yes, through your Ask AI provider |
+| Reading selected text | Yes, with Accessibility access | Linux only |
 | Signing in, like Linear and GitHub | Brand new and barely tested | Mostly not yet |
 
-Not yet: Raycast AI, reading selected text, and extensions that need Swift or Rust helpers.
+Not yet: AI chat tools, and extensions that need Swift or Rust helpers.
 
 The [bridge notes](bridge/README.md) have the details.
 

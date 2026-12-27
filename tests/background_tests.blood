@@ -54,6 +54,14 @@ test "saved menu bar items return at launch and leave when turned off or uninsta
     assert s.bars.len() == 1 && s.bars[0].view.is_empty()
 }
 
+test "questions and selections wait for the loop without touching the page" {
+    let s = scheduled()
+    s.changed = false
+    receive(mut s, "{\"topic\":\"ai\",\"seq\":7}")
+    receive(mut s, "{\"topic\":\"selection\"}")
+    assert s.questions == [7u64] && s.selections == [""] && !s.changed
+}
+
 test "background messages leave the open page alone and a launch opens the new command" {
     let s = scheduled()
     navigate(mut s, .Files)

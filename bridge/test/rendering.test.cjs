@@ -249,6 +249,6 @@ test("packages shipped with an extension share its React and API", { timeout: 60
       exports.useGreeting = () => useState("Hello " + environment.extensionName)[0];`,
   });
   let reply = await view.run();
-  if (!reply.view.items[0].subtitle) reply = await view.next();
+  while (!reply.view?.items[0].subtitle) reply = reply.topic === "selection" ? await view.send({ op: "selection", text: "" }) : await view.next();
   assert.deepEqual([reply.view.items[0].title, reply.view.items[0].subtitle], ["Hello sample", "none"]);
 });

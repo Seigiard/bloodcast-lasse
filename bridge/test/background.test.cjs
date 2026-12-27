@@ -170,3 +170,82 @@ test("opening another extension's command asks once", { timeout: 10000 }, async 
   call();
   assert.equal((await until((reply) => ["confirm", "launch"].includes(reply.topic))).topic, "launch");
 });
+
+test("extensions ask AI through the app's provider, can stop and never do it in the background", { timeout: 15000 }, async (t) => {
+  const { state, send, until, topic } = fixture(t, { sample: {
+    "ask.ts": `
+      import { AI, environment, showHUD, updateCommandMetadata } from "@raycast/api";
+      export default async function Command({ arguments: { stop } }) {
+        if (environment.launchType === "background") {
+          return updateCommandMetadata({ subtitle: environment.canAccess(AI) + " " + await AI.ask("x").catch((error) => error.message) });
+        }
+        let heard = "";
+        const controller = new AbortController();
+        const answer = AI.ask("Name a colour", { creativity: AI.Creativity.Low, model: AI.Model["Any"], signal: controller.signal });
+        answer.on("data", (text) => { heard += text; });
+        if (stop) setTimeout(() => controller.abort(new Error("stopped")), 200);
+        await showHUD(await answer.then((text) => text + "/" + heard + "/" + environment.canAccess(AI), (error) => error.message));
+      }`,
+    manifest: { commands: [{ name: "ask", title: "Ask", mode: "no-view", interval: "1m" }] },
+  } });
+  const tool = path.join(state, "..", "provider.sh");
+  fs.writeFileSync(tool, '#!/bin/sh\n[ "$1" = slow ] && exec sleep 20\ncat > "$1"; echo " teal "\n', { mode: 0o755 });
+  const prompt = path.join(state, "..", "prompt");
+  const run = async (args, config) => {
+    send({ op: "run", id: "sample/ask", args });
+    const { seq } = await topic("ai");
+    send({ op: "ai", seq, provider: "codex", cwd: path.dirname(tool), seconds: 10, ...config });
+    return (await until((reply) => reply.done)).message;
+  };
+  assert.equal(await run({}, { argv: [tool, prompt] }), "teal/teal/true");
+  assert.match(fs.readFileSync(prompt, "utf8"), /Do not use tools[^]*Name a colour$/);
+  assert.equal(await run({}, { error: "Codex CLI not found." }), "Codex CLI not found.");
+  assert.match(await run({}, { argv: ["/missing/tool"] }), /Couldn’t start/);
+  assert.equal(await run({ stop: "yes" }, { argv: [tool, "slow"] }), "stopped");
+  send({ op: "refresh", id: "sample/ask" });
+  assert.match((await topic("subtitle")).text, /^false AI isn’t available in the background/);
+});
+
+test("a command missing settings asks for them, saves and then runs", mac, async (t) => {
+  const { send, until, topic, bar } = fixture(t, { sample: {
+    "counter.tsx": counter, "show.tsx": `
+      import { Detail, getPreferenceValues } from "@raycast/api";
+      export default ({ arguments: { word } }) => <Detail markdown={"key " + getPreferenceValues().name + " " + word}/>;`,
+    manifest: {
+      preferences: [{ name: "name", title: "Name", type: "textfield", required: true }],
+      commands: [...commands, { name: "show", title: "Show", mode: "view", arguments: [{ name: "word", type: "text" }] }],
+    },
+  } });
+  send({ op: "refresh", id: "sample/counter" });
+  await topic("rest");
+  send({ op: "run", id: "sample/counter" });
+  assert.equal((await topic("launch")).id, "sample/counter");
+  const form = await until((reply) => reply.view && !reply.topic);
+  assert.match(form.detail, /Counter needs a few settings/);
+  send({ op: "back" });
+  await until((reply) => reply.done);
+  send({ op: "run", id: "sample/show", args: { word: "hi" } });
+  await until((reply) => reply.view && !reply.topic);
+  send({ op: "submit", action: 0 });
+  assert.match((await until((reply) => reply.message)).message, /Name is required/);
+  send({ op: "field", id: "extension:name", event: "change", value: "Lasse", revision: 1 });
+  send({ op: "submit", action: 0 });
+  await until((reply) => /^key Lasse hi/.test(reply.detail ?? ""));
+  send({ op: "run", id: "sample/counter" });
+  assert.equal((await bar()).id, "sample/counter");
+});
+
+test("selected text comes from the app, and an empty selection is an error", mac, async (t) => {
+  const { send, until, topic } = fixture(t, { sample: {
+    "grab.ts": `
+      import { getSelectedText, showHUD } from "@raycast/api";
+      export default async () => showHUD(await getSelectedText().catch((error) => error.message));`,
+    manifest: { commands: [{ name: "grab", title: "Grab", mode: "no-view" }] },
+  } });
+  for (const [text, message] of [["chosen words", "chosen words"], ["", "Unable to get selected text."]]) {
+    send({ op: "run", id: "sample/grab" });
+    await topic("selection");
+    send({ op: "selection", id: "", text });
+    assert.equal((await until((reply) => reply.done)).message, message);
+  }
+});

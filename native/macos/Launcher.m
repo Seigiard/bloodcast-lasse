@@ -58,7 +58,9 @@ static NSImage *panelMask(void) {
 @property NSTextField *name, *subtitle, *meta;
 @end
 
-@implementation ResultCell
+@implementation ResultCell {
+    NSArray *_shown;
+}
 - (instancetype)initWithFrame:(NSRect)frame {
     if ((self = [super initWithFrame:frame])) {
         self.identifier = @"ResultCell";
@@ -73,6 +75,8 @@ static NSImage *panelMask(void) {
     return self;
 }
 - (void)configure:(NSArray *)row width:(CGFloat)width {
+    if (NSWidth(self.frame) == width && [_shown isEqual:row]) return;
+    _shown = row;
     _picture.image = icon(row[4], [row[5] unsignedIntValue]);
     _name.stringValue = row[1];
     _subtitle.stringValue = row[2];
@@ -86,6 +90,19 @@ static NSImage *panelMask(void) {
 @end
 
 @implementation Controller
+- (NSTextField *)searchField:(Class)kind {
+    NSTextField *field = [[kind alloc] initWithFrame:NSMakeRect(16, 432, 568, 24)];
+    field.delegate = self;
+    field.bordered = NO;
+    field.drawsBackground = NO;
+    field.focusRingType = NSFocusRingTypeNone;
+    field.usesSingleLineMode = YES;
+    field.font = [NSFont systemFontOfSize:17];
+    field.cell.scrollable = YES;
+    field.autoresizingMask = NSViewMinYMargin;
+    [field setAccessibilityLabel:@"Search"];
+    return field;
+}
 - (void)button:(id)sender { emit((uint32_t)[sender tag]); }
 - (void)showMenuFrom:(NSButton *)button {
     trackRow(nil);
@@ -258,6 +275,28 @@ static NSImage *panelMask(void) {
     }
     return view;
 }
+// Typing usually changes what rows say, not which rows are headings. Then the visible ones change in place,
+// because rebuilding the table takes most of an update.
+- (void)replaceRows:(NSMutableArray *)rows {
+    static BOOL drawnPlain;
+    BOOL plain = _layout == 0 && !_cards.count && !extensionIs(@"list"), kept = plain && drawnPlain && _rows.count && rows.count;
+    drawnPlain = plain;
+    NSArray *old = _rows;
+    for (NSUInteger i = 0; kept && i < MIN(old.count, rows.count); i++)
+        kept = [old[i] isKindOfClass:NSString.class] == [rows[i] isKindOfClass:NSString.class];
+    _rows = rows;
+    if (!kept) { [_table reloadData]; return; }
+    NSIndexSet *extra = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(MIN(old.count, rows.count), MAX(old.count, rows.count) - MIN(old.count, rows.count))];
+    if (rows.count > old.count) [_table insertRowsAtIndexes:extra withAnimation:NSTableViewAnimationEffectNone];
+    if (rows.count < old.count) [_table removeRowsAtIndexes:extra withAnimation:NSTableViewAnimationEffectNone];
+    CGFloat width = _table.tableColumns.firstObject.width;
+    [_table enumerateAvailableRowViewsUsingBlock:^(NSTableRowView *view, NSInteger i) {
+        if (i >= (NSInteger)rows.count) return;
+        NSView *cell = view.numberOfColumns ? [view viewAtColumn:0] : nil;
+        if ([cell isKindOfClass:ResultCell.class]) [(ResultCell *)cell configure:rows[i] width:width];
+        else if ([rows[i] isKindOfClass:NSString.class]) [(NSTextField *)cell.subviews.firstObject setStringValue:rows[i]];
+    }];
+}
 - (void)material:(BOOL)glass {
     glass = glass && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency;
     if (_body.superview && _glass == glass) {
@@ -337,15 +376,7 @@ static NSImage *panelMask(void) {
     _avatars = [NSMutableDictionary new];
     _icons = [NSCache new];
     _icons.countLimit = 256;
-    _field = [[NSTextField alloc] initWithFrame:NSMakeRect(16, 432, 568, 24)];
-    _field.delegate = self;
-    _field.bordered = NO;
-    _field.drawsBackground = NO;
-    _field.focusRingType = NSFocusRingTypeNone;
-    _field.usesSingleLineMode = YES;
-    _field.font = [NSFont systemFontOfSize:17];
-    _field.cell.scrollable = YES;
-    [_field setAccessibilityLabel:@"Search"];
+    _field = [self searchField:NSTextField.class];
     [_body addSubview:_field];
     _back = button(@"", NSMakeRect(12, 436, 28, 28), 5);
     NSImage *arrow = [[NSImage alloc] initWithContentsOfFile:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"icons/arrow-left.png"]];
@@ -360,7 +391,7 @@ static NSImage *panelMask(void) {
     _platform = button(@"", NSMakeRect(panelWidth - 68, 436, 54, 28), 0);
     _platform.action = @selector(platformMenu:);
     _platform.hidden = YES;
-    for (NSView *view in @[_field, _back, _filter, _platform]) view.autoresizingMask = NSViewMinYMargin;
+    for (NSView *view in @[_back, _filter, _platform]) view.autoresizingMask = NSViewMinYMargin;
     _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, panelWidth, listHeight)];
     underlapFooter(_scroll);
     _scroll.hasVerticalScroller = NO;

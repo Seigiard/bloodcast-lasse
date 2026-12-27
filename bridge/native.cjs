@@ -48,6 +48,12 @@ function sendFile(topic, file) {
   process.send({ topic, text: found });
 }
 
+async function selection() {
+  if (process.platform !== "linux") return undefined;
+  return process.env.WAYLAND_DISPLAY ? invoke("wl-paste", ["--primary", "--no-newline"], undefined, true)
+    : invoke("xclip", ["-selection", "primary", "-out"], undefined, true);
+}
+
 const Clipboard = {
   async copy(content, options) {
     if (options?.concealed || options?.transient) throw new Error("Concealed clipboard not supported.");
@@ -93,4 +99,4 @@ async function trash(paths) {
   await invoke(mac ? "/usr/bin/trash" : "gio", mac ? files : ["trash", "--", ...files]);
 }
 
-module.exports = { Clipboard, open, showInFinder, trash };
+module.exports = { Clipboard, open, selection, showInFinder, trash };

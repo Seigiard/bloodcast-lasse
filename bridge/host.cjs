@@ -14,7 +14,7 @@ let active;
 let light = false;
 const others = new Map();
 let assistant;
-const { ask } = require("./assistant.cjs");
+const { ask, run: runProvider } = require("./assistant.cjs");
 const releases = require("./releases.cjs");
 const market = require("./marketplace.cjs").marketplace(root, state, reply, releases);
 
@@ -40,9 +40,46 @@ function start(command, request) {
   child.send({
     ...command, state: path.join(state, command.folder), args: request.args ?? {}, configure: request.configure === true,
     light: request.light === true, remember: true, launchType: request.launchType, launchContext: request.launchContext,
-    fallbackText: request.fallbackText, pick: request.pick, right: request.right, live: request.live, aside: request.aside,
+    fallbackText: request.fallbackText, resume: Boolean(request.resume), pick: request.pick, right: request.right, live: request.live, aside: request.aside,
   });
+  child.on("exit", () => { for (const question of questions.values()) if (question.child === child) question.stop.abort(); });
   return child;
+}
+
+// The app picks the provider, because it knows the settings. The question itself stays here.
+const questions = new Map();
+let asked = 0;
+
+function question(child, { seq, text }) {
+  const id = ++asked;
+  questions.set(id, { child, seq, prompt: text, stop: new AbortController() });
+  reply({ topic: "ai", seq: id });
+}
+
+async function answer({ seq: id, provider, argv, cwd, seconds, error }) {
+  const entry = questions.get(id);
+  if (!entry) return;
+  const { child, seq, prompt, stop: { signal } } = entry;
+  const limited = AbortSignal.any([signal, AbortSignal.timeout((seconds || 120) * 1000)]);
+  const plain = "Reply with only the answer. Do not use tools, inspect files or perform actions.\n\n";
+  const result = error ? { error } : argv?.length
+    ? await runProvider({ argv, cwd, prompt: provider === "apple" ? prompt : plain + prompt }, limited)
+    : await ask({ provider, prompt, limit: 200000, tokens: 4096 }, limited);
+  questions.delete(id);
+  if (child.connected && !signal.aborted) child.send({ op: "ai", seq, ...result });
+}
+
+// Messages every command can send, whether it has a page or not. True when handled.
+function common(command, child, result) {
+  switch (result.topic) {
+    case "launch": launch(command, child, result); return true;
+    case "subtitle": saveNote(command, result.subtitle); return true;
+    case "ai": question(child, result); return true;
+    case "ai-stop":
+      for (const { child: from, seq, stop } of questions.values()) if (from === child && seq === result.seq) stop.abort();
+      return true;
+  }
+  return false;
 }
 
 function run(request) {
@@ -59,10 +96,11 @@ function run(request) {
   active = child;
   child.pending = true;
   child.on("message", (result) => {
-    if (result.topic === "launch") return launch(command, child, result);
-    if (result.topic === "subtitle") return saveNote(command, result.subtitle);
+    if (common(command, child, result)) return;
     if (child !== active) return;
-    if (["toast", "detail", "confirm", "auth", "auth-open", "auth-close", "copy-file", "paste-file"].includes(result.topic)) return reply(result);
+    if (result.topic === "setup") return run({ ...request, configure: true, resume: request });
+    if (result.topic === "resume") return run(request.resume);
+    if (["toast", "detail", "confirm", "auth", "auth-open", "auth-close", "copy-file", "paste-file", "selection"].includes(result.topic)) return reply(result);
     child.pending = false;
     reply(result);
     if (result.done || input.closed) stop();
@@ -97,18 +135,21 @@ function aside(command, request) {
   }
   child.on("message", (result) => {
     if (others.get(id) !== child) return;
+    if (common(command, child, result)) return;
     switch (result.topic) {
-      case "launch": return launch(command, child, result);
-      case "subtitle": return saveNote(command, result.subtitle);
       case "bar":
         saveBar(command, result.view);
         return reply({ topic: "bar", id, view: result.view });
       case "configure":
         return open(command, { configure: true });
+      case "setup":
+        finish();
+        return byUser && !request.live && open(command, { configure: true, resume: { ...request, id, light } });
       case "confirm":
       case "paste":
       case "copy-file":
       case "paste-file":
+      case "selection":
         return byUser && reply({ ...result, id });
       case "auth-open":
       case "auth-close":
@@ -242,6 +283,8 @@ input.on("line", (line) => {
         }).catch(() => reply({ topic: "answer", seq: request.seq, error: "Assistant failed." }));
         return;
       }
+      case "ai":
+        return answer(request);
       case "cancel-ask":
         assistant?.abort();
         return;
@@ -288,6 +331,7 @@ input.on("line", (line) => {
       case "more":
       case "confirm":
       case "auth":
+      case "selection":
         (request.id ? others.get(request.id) : active)?.send(request);
         return;
       case "search":

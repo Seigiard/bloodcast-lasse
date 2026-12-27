@@ -1,4 +1,5 @@
 const path = require("node:path");
+const { EventEmitter } = require("node:events");
 const { createRequire } = require("node:module");
 const fs = require("node:fs");
 const setup = require("./state.cjs");
@@ -62,15 +63,44 @@ const shortcuts = Object.fromEntries(Object.entries({
   return [name, { key: modifiers.pop(), modifiers }];
 }));
 
+// Questions an extension asks through Raycast AI, answered by the provider chosen in Ask AI.
+function createAI(allowed) {
+  const waiting = new Map();
+  function ask(prompt, { signal } = {}) {
+    const listeners = new EventEmitter();
+    const answer = new Promise((resolve, reject) => {
+      if (!allowed) return reject(new Error("AI isn’t available in the background."));
+      if (signal?.aborted) return reject(signal.reason);
+      const seq = waiting.size ? Math.max(...waiting.keys()) + 1 : 1;
+      waiting.set(seq, ({ text, error }) => {
+        waiting.delete(seq);
+        if (error) return reject(new Error(error));
+        listeners.emit("data", text);
+        resolve(text);
+      });
+      signal?.addEventListener("abort", () => {
+        if (!waiting.delete(seq)) return;
+        process.send({ topic: "ai-stop", seq });
+        reject(signal.reason);
+      }, { once: true });
+      process.send({ topic: "ai", seq, text: String(prompt) });
+    });
+    for (const name of ["on", "once", "off", "addListener", "removeListener"]) {
+      answer[name] = (...args) => { listeners[name](...args); return answer; };
+    }
+    return answer;
+  }
+  const named = new Proxy({}, { get: (_, key) => String(key) });
+  return { api: { ask, Model: named, Creativity: named }, receive: (message) => waiting.get(message.seq)?.(message) };
+}
+
 const missing = (message) => async () => { throw new Error(message); };
 const unsupported = {
-  getSelectedText: missing("Unable to get selected text."),
   getSelectedFinderItems: missing("Unable to get selected Finder items."),
   getFrontmostApplication: missing("Unable to get the frontmost application."),
   getDefaultApplication: missing("Unable to get the default application."),
   getApplications: async () => [],
   captureException() {},
-  AI: { ask: missing("Raycast AI isn’t available."), Model: {}, Creativity: {} },
 };
 
 function fail(error = "Extension command failed.") {
@@ -83,15 +113,18 @@ async function start(context) {
     return fail("This release has changed. Review it before running.");
   }
   const storage = setup(context);
-  if (!storage) return fail("Set the required preferences before running this command.");
+  if (!storage) return process.send({ topic: "setup" });
   if (!context.configure && command.arguments?.some(({ name, required }) => required && [undefined, null, ""].includes(args[name]))) {
     return fail("This command requires arguments.");
   }
+  const launchType = context.launchType ?? "userInitiated";
+  const ai = createAI(launchType !== "background");
   const environment = {
     assetsPath: assets, supportPath: state, commandName: command.name,
     extensionName: manifest.name ?? context.folder, commandMode: command.mode,
-    isDevelopment: false, theme: context.light ? "light" : "dark", appearance: context.light ? "light" : "dark", launchType: context.launchType ?? "userInitiated",
-    canAccess: () => false, raycastVersion: "0.0.0",
+    isDevelopment: false, theme: context.light ? "light" : "dark", appearance: context.light ? "light" : "dark", launchType,
+    ownerOrAuthorName: manifest.owner ?? manifest.author, textSize: "medium",
+    canAccess: (value) => value === ai.api && launchType !== "background", raycastVersion: "0.0.0",
   };
   const props = {
     arguments: args, launchType: environment.launchType, launchContext: context.launchContext, fallbackText: context.fallbackText,
@@ -99,12 +132,24 @@ async function start(context) {
   let answer;
   let returned;
   let launched;
+  let selected;
   process.on("message", (message) => {
     const { op, accepted, url } = message;
     if (op === "confirm") answer?.(accepted === true);
     if (op === "auth") returned?.(url);
     if (op === "launched") launched?.(message);
+    if (op === "ai") ai.receive(message);
+    if (op === "selection") selected?.(message.text);
   });
+  async function getSelectedText() {
+    let text;
+    if (process.platform === "darwin") {
+      process.send({ topic: "selection" });
+      text = await new Promise((resolve) => { selected = resolve; });
+    } else text = await native.selection();
+    if (!text) throw new Error("Unable to get selected text.");
+    return text;
+  }
   async function launchCommand({ name, type, extensionName, ownerOrAuthorName, arguments: args, context: launchContext, fallbackText }) {
     const ask = (allowed) => {
       process.send({
@@ -182,6 +227,8 @@ async function start(context) {
     LaunchType: { UserInitiated: "userInitiated", Background: "background" },
     MenuBarExtra: require("./bars.cjs").MenuBarExtra,
     launchCommand,
+    getSelectedText,
+    AI: ai.api,
     updateCommandMetadata: async ({ subtitle } = {}) => { process.send({ topic: "subtitle", subtitle: subtitle == null ? "" : String(subtitle) }); },
     showHUD: async (title) => notify(String(title)),
     Toast,

@@ -18,6 +18,7 @@ function configure(context, api) {
       } catch (error) {
         return api.showToast({ style: api.Toast.Style.Failure, title: error.message });
       }
+      if (context.resume) return process.send({ topic: "resume" });
       await api.showHUD("Preferences saved");
       pop();
     }
@@ -35,7 +36,7 @@ function configure(context, api) {
       return h(api.Detail, { markdown: "No preferences for this command.", actions: logouts.length && h(ActionPanel, null, logouts) });
     }
     const action = (editable.length || logouts.length) && h(ActionPanel, null,
-      editable.length ? h(Action.SubmitForm, { title: "Save Preferences", onSubmit: submit }) : null, logouts);
+      editable.length ? h(Action.SubmitForm, { title: context.resume ? "Save and Continue" : "Save Preferences", onSubmit: submit }) : null, logouts);
     const rows = editable.map((field) => {
       const { id, title, name, type, scope, placeholder, description, label, value, required, secret } = field;
       const control = secret ? Form.PasswordField : controls[type ?? "textfield"];
@@ -47,6 +48,9 @@ function configure(context, api) {
         ...(secret ? { saved: Boolean(value) } : { defaultValue: value }),
       }, options);
     });
+    if (context.resume) {
+      rows.unshift(h(Form.Description, { key: "setup", text: `${context.command.title ?? context.command.name} needs a few settings before it can run.` }));
+    }
     if (editable.length !== fields.length) {
       rows.push(h(Form.Description, { key: "unsupported", text: "Some preferences of this extension can’t be edited here." }));
     }

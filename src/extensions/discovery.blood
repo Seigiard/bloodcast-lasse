@@ -23,6 +23,7 @@ priv struct ManifestArg {
     @std.Json(rename: "type") kind: str
     placeholder: str = ""
     required: bool = false
+    data: Vec<Choice> = []
 }
 
 priv fn discover(mut s: State) needs { std.sys.Fs } {
@@ -50,8 +51,11 @@ priv fn discover(mut s: State) needs { std.sys.Fs } {
             if !exists && !(release && (std.sys.Fs.exists(std.path.join(folder, "${cmd.name}.js")) ?? false)) { continue }
             let fields: Vec<Argument> = []
             for arg in cmd.arguments {
-                if arg.kind == "text" {
-                    fields.push(Argument { name: arg.name.clone(), placeholder: if arg.placeholder.is_empty() { arg.name.clone() } else { arg.placeholder.clone() }, required: arg.required })
+                if arg.kind == "text" || arg.kind == "password" || arg.kind == "dropdown" {
+                    fields.push(Argument {
+                        name: arg.name.clone(), placeholder: if arg.placeholder.is_empty() { arg.name.clone() } else { arg.placeholder.clone() }
+                        required: arg.required, kind: arg.kind.clone(), choices: arg.data.clone()
+                    })
                 }
             }
             let icon = if cmd.icon.is_empty() { manifest.icon } else { cmd.icon }

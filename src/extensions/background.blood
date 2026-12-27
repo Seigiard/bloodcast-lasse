@@ -69,6 +69,26 @@ priv fn run_schedule(mut s: State, now: u64) {
     }
 }
 
+// Tells the bridge how to reach the Ask AI provider for a question an extension asked.
+priv fn extension_ai(s: State, seq: u64) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let provider = default_provider(s.settings)
+    let start = "{\"op\":\"ai\",\"seq\":$seq"
+    if provider == "apple" {
+        let helper = helper_path("Assistant")
+        if helper.is_empty() { return "$start,\"error\":\"Choose an AI provider in Settings → Ask AI.\"}" }
+        let argv: Vec<str> = [helper, "ask"]
+        return "$start,\"provider\":\"apple\",\"argv\":${std.json.encode(argv)},\"seconds\":60}"
+    }
+    if provider != "codex" && provider != "claude" { return "$start,\"provider\":${std.json.encode(provider)}}" }
+    let .Some(path) = cli_path(s.home, provider) else {
+        return "$start,\"error\":${std.json.encode("${provider_name(provider)} not found. Check your installation.")}}"
+    }
+    let cwd = std.path.join(s.data, "ask")
+    std.sys.Fs.make_dir_all(cwd) catch { std.sys.IoError { .. } => return "$start,\"error\":\"Couldn’t prepare the Ask AI folder.\"}" }
+    let job = cli_job(s, provider, path)
+    "$start,\"provider\":${std.json.encode(provider)},\"argv\":${std.json.encode(job.argv)},\"cwd\":${std.json.encode(cwd)},\"seconds\":${job.seconds}}"
+}
+
 // The menu bar reports "refresh<tab>id" when a menu closes and "pick<tab>id<tab>button<tab>key" for a chosen item.
 priv fn bar_event(mut s: State, text: str) {
     let parts = text.split("\t")
@@ -90,6 +110,8 @@ priv fn background_reply(mut s: State, response: Reply) -> bool {
                 if row.id == response.id && row.kind == .Extension && row.subtitle != response.text { row.subtitle = response.text.clone(); s.changed = true }
             }
         }
+        "ai" => s.questions.push(response.seq)
+        "selection" => s.selections.push(response.id.clone())
         "notice" => plugin_toast(mut s, response)
         "launch" => {
             if s.page != .Plugin { navigate(mut s, .Home) }

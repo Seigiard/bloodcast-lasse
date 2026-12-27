@@ -55,9 +55,10 @@ function catalog(root) {
           mode: command.mode,
         };
         if (command.mode !== "view" && seconds(command.interval)) item.interval = seconds(command.interval);
-        const fields = (command.arguments ?? []).filter((arg) => arg.type === "text" && typeof arg.name === "string");
-        if (fields.length) item.fields = fields.map(({ name, placeholder, required }) => ({
-          name, placeholder: String(placeholder || name), required: Boolean(required),
+        const fields = (command.arguments ?? []).filter((arg) => ["text", "password", "dropdown"].includes(arg.type) && typeof arg.name === "string");
+        if (fields.length) item.fields = fields.map(({ name, placeholder, required, type, data }) => ({
+          name, placeholder: String(placeholder || name), required: Boolean(required), type,
+          data: type === "dropdown" ? (data ?? []).map(({ title, value }) => ({ title: String(title), value: String(value) })) : undefined,
         }));
         commands.set(item.id, { item, folder: folder.name, assets, dir, entry, manifest, command, release });
       }

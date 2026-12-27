@@ -33,6 +33,7 @@ priv fn launch(mut s: State, index: u64) needs { std.sys.Process, std.sys.Fs, st
     s.status = ""
     if s.page == .Ask { ask_action(mut s, row, label); return }
     if s.page == .Hotkey || s.page == .Alias { configure_key(mut s); return }
+    if s.page == .Arguments { submit_field(mut s); return }
     if can_pin(row) && (index != 0 || s.page == .Bindings) && (label == "Set Alias" || label == "Set Hotkey") {
         s.target = row.clone()
         navigate(mut s, if label == "Set Alias" { .Alias } else { .Hotkey })

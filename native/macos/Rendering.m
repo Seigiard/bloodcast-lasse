@@ -63,8 +63,19 @@ static NSAttributedString *footerTitle(NSString *title, NSColor *color, NSArray<
 
 void bc_compact(uint32_t on) { app.compact = on; }
 
-// Forms have their own password fields here.
-void bc_masked(uint32_t on) { (void)on; }
+void bc_masked(uint32_t on) {
+    NSTextField *old = app.field;
+    if ([old isKindOfClass:NSSecureTextField.class] == (on != 0)) return;
+    app.updating = YES;
+    NSTextField *field = [app searchField:on ? NSSecureTextField.class : NSTextField.class];
+    field.frame = old.frame;
+    field.hidden = old.hidden;
+    [old.superview replaceSubview:old with:field];
+    old.stringValue = @"";
+    app.field = field;
+    app.updating = NO;
+    if (app.window.keyWindow) focusInput();
+}
 
 static void fitWindow(void) {
     NSRect frame = app.window.frame;
@@ -485,10 +496,9 @@ void bc_end(uint32_t selected, const uint8_t *s, size_t sl, const uint8_t *a, si
         app.text.string = str(d, dl);
         NSInteger before = app.table.selectedRow;
         NSPoint origin = app.scroll.contentView.bounds.origin;
-        app.rows = app.nextRows;
-        app.nextRows = nil;
         prepareExtension();
-        [app.table reloadData];
+        [app replaceRows:app.nextRows];
+        app.nextRows = nil;
         if (!app.tiles.hidden) layoutTiles(selected);
         selectResult(selected, before, origin);
         layoutExtension(selected, loading);

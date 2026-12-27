@@ -156,6 +156,16 @@ typedef NS_ENUM(NSInteger, PanelStyle) { CodePanel, QuotePanel, RulePanel };
     }
     [out appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n" attributes:[self style:style font:[NSFont systemFontOfSize:5]]]];
 }
+- (void)play:(NSDictionary *)source side:(CGFloat)side in:(NSTextAttachment *)attachment {
+    __weak MarkdownView *weak = self;
+    playPicture(source, side, ^BOOL(CGImageRef frame) {
+        MarkdownView *view = weak;
+        if (!view.window || view.hiddenOrHasHiddenAncestor || ![view->_pictures containsObject:attachment]) return NO;
+        attachment.image = [[NSImage alloc] initWithCGImage:frame size:attachment.bounds.size];
+        view.needsDisplay = YES;
+        return YES;
+    });
+}
 - (void)picture:(NSDictionary *)source to:(NSMutableAttributedString *)out style:(NSDictionary *)style {
     NSTextAttachment *attachment = [NSTextAttachment new];
     NSTextAttachment *earlier = _pictures.count < _earlier.count ? _earlier[_pictures.count] : nil;
@@ -178,6 +188,7 @@ typedef NS_ENUM(NSInteger, PanelStyle) { CodePanel, QuotePanel, RulePanel };
         if (size.width > room) size = NSMakeSize(room, size.height * room / size.width);
         attachment.image = tint ? tinted(image, tint) : image;
         attachment.bounds = image ? NSMakeRect(0, 0, size.width, size.height) : NSMakeRect(0, 0, 1, 1);
+        if (image && !tint) [view play:source side:room in:attachment];
         if (view->_building) return;
         NSTextStorage *storage = view.textStorage;
         [storage edited:NSTextStorageEditedAttributes range:NSMakeRange(0, storage.length) changeInLength:0];

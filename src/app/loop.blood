@@ -202,6 +202,13 @@ priv fn event_loop(mut s: State)
         if !s.bars.is_empty() { Native.bar_host(std.text.join(with_folders(s, bridge_command(s)), "\n"), flag(s.settings.light)) }
         for bar in s.bars { Native.bar(bar.id, bar.view) }
         s.bars.clear()
+        for seq in s.questions { s.outbox.push(extension_ai(s, seq)) }
+        s.questions.clear()
+        for id in s.selections {
+            let n = Native.selection(mut text).to_u64()
+            s.outbox.push("{\"op\":\"selection\",\"id\":${std.json.encode(id)},\"text\":${std.json.encode(std.text.from_utf8_lossy(text[0..n]))}}")
+        }
+        s.selections.clear()
         if s.summoned {
             s.summoned = false
             if !s.visible && s.window == .Panel { show_panel(mut s) }

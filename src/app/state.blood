@@ -119,6 +119,9 @@ priv struct State {
     due: Map<str, u64> = Map.new()
     schedule_at: u64 = 0
     summoned: bool = false
+    // Extensions waiting for an AI provider, and commands waiting for the selected text.
+    questions: Vec<u64> = []
+    selections: Vec<str> = []
     auth: bool = false
     auth_url: str = ""
     auth_scheme: str = ""

@@ -52,6 +52,7 @@ priv fn refresh(mut s: State) {
         .Arguments => {
             let field = s.fields[s.field]
             let hint = if field.required { "Required" } else { "Optional" }
+            if field.kind == "dropdown" { s.rows = choice_rows(field, s.query); return }
             s.rows = [Row { id: "submit", title: field.placeholder.clone(), subtitle: hint, icon: "command" }]
         }
         .Plugin => {

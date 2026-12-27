@@ -41,6 +41,8 @@ priv extern service Native {
     fn bar(id: [u8], view: [u8]) = "bc_bar"
     // The command that keeps an open menu up to date. The app can't do it, because menus block its loop.
     fn bar_host(argv: [u8], light: u32) = "bc_bar_host"
+    // The text selected in the app behind the launcher, as its length.
+    fn selection(mut text: [u8]) -> u32 = "bc_selection"
     fn copy(text: [u8]) -> u32 = "bc_copy"
     // Kind 0 is text. Other kinds match copy_rich.
     fn paste(kind: u32, data: [u8]) -> u32 = "bc_paste"

@@ -1090,6 +1090,12 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
 
 void bc_compact(uint32_t on) { compact = on != 0; }
 
+uint32_t bc_selection(uint8_t *text, size_t cap) {
+    (void)text;
+    (void)cap;
+    return 0;
+}
+
 void bc_masked(uint32_t on) { gtk_entry_set_visibility(GTK_ENTRY(entry), !on); }
 
 void bc_bar_host(const uint8_t *argv, size_t len, uint32_t light) {

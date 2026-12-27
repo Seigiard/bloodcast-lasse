@@ -359,6 +359,8 @@ function createViews(api, send, fail) {
       screen.revisions[request.id] = request.revision;
       await flush(() => changeField(screen.children[0], request));
     } else if (request.op === "submit") {
+      // A change right before this one may not have been drawn yet, and its value belongs in the form.
+      if (scheduled) publish();
       const row = screen.ids?.indexOf(`form-action-${request.action}`) ?? -1;
       if (row < 0) return publish("Action not available.");
       await flush(() => screen.actions[row][0].onAction());

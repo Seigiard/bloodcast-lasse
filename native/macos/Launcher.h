@@ -87,6 +87,8 @@ static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMa
 @property NSMutableArray *events;
 @property NSMutableArray<NSArray *> *targets;
 @property BOOL confirming;
+- (void)replaceRows:(NSMutableArray *)rows;
+- (NSTextField *)searchField:(Class)kind;
 - (void)button:(id)sender;
 - (void)showMenuFrom:(NSButton *)button;
 - (void)material:(BOOL)glass;
@@ -133,6 +135,8 @@ void placeToast(void);
 NSColor *viewColor(id value);
 BOOL isSymbol(NSDictionary *source);
 void loadPicture(NSDictionary *source, CGFloat side, void (^done)(NSImage *));
+// Plays an animated picture that loadPicture has loaded, until `show` returns NO.
+void playPicture(NSDictionary *source, CGFloat side, BOOL (^show)(CGImageRef frame));
 NSImage *tinted(NSImage *image, NSColor *color);
 NSImageView *pictureView(NSDictionary *source, NSRect frame, NSColor *plain);
 void openLink(id link);

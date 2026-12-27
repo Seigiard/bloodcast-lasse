@@ -63,6 +63,23 @@ test "text arguments are checked and passed as data to the worker" {
     assert s.outbox[0] == "{\"op\":\"run\",\"id\":\"demo/find\",\"args\":{\"term\":\"a\\\"b\"}}"
 }
 
+test "dropdown inputs offer their options, filter and can be skipped" {
+    let s = State { home: ".", assets: ".", data: ".", page: .Arguments, command: "demo/find", fields: [
+        Argument { name: "colour", placeholder: "Colour", required: true, kind: "dropdown", choices: [Choice { title: "Red", value: "r" }, Choice { title: "Blue", value: "b" }] },
+        Argument { name: "size", placeholder: "Size", required: false, kind: "dropdown", choices: [Choice { title: "Large", value: "l" }] },
+    ] }
+    refresh(mut s)
+    assert s.rows.len() == 2 && s.rows[0].title == "Red"
+    s.query = "blu"
+    refresh(mut s)
+    assert s.rows.len() == 1
+    submit_field(mut s)
+    assert s.field == 1 && s.rows.len() == 2 && s.rows[1].title == "Skip"
+    s.selected = 1
+    submit_field(mut s)
+    assert s.outbox[0].contains("\"args\":{\"colour\":\"b\"}")
+}
+
 test "native settings persist without saving clipboard contents" {
     let s = State { home: ".", assets: ".", data: "." }
     update_preference(mut s, 16, true)

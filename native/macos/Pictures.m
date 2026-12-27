@@ -62,6 +62,27 @@ static NSImage *decoded(NSData *data, CGFloat side) {
     return image.valid && image.size.width > 0 ? image : nil;
 }
 
+// Animated files keep their data, because frames are drawn as they are needed.
+static NSCache<NSString *, NSData *> *moving(void) {
+    static NSCache *cache;
+    if (!cache) { cache = [NSCache new]; cache.totalCostLimit = 64 << 20; }
+    return cache;
+}
+
+static void keepMoving(NSData *data, NSString *key) {
+    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    if (!source) return;
+    if (CGImageSourceGetCount(source) > 1 && [(__bridge NSString *)CGImageSourceGetType(source) isEqual:@"com.compuserve.gif"]) [moving() setObject:data forKey:key cost:data.length];
+    CFRelease(source);
+}
+
+static NSString *pictureKey(NSDictionary *source, CGFloat side) { return [NSString stringWithFormat:@"picture:%g:%@", side, source[@"file"] ?: source[@"url"]]; }
+
+void playPicture(NSDictionary *source, CGFloat side, BOOL (^show)(CGImageRef)) {
+    NSData *data = reduceMotion() || ![source isKindOfClass:NSDictionary.class] ? nil : [moving() objectForKey:pictureKey(source, side)];
+    if (data) CGAnimateImageDataWithBlock((__bridge CFDataRef)data, NULL, ^(__unused size_t index, CGImageRef frame, bool *stop) { if (!show(frame)) *stop = true; });
+}
+
 static NSURLSession *session(void) {
     static NSURLSession *shared;
     static dispatch_once_t once;
@@ -85,6 +106,7 @@ static void download(NSString *address, NSString *key, CGFloat side, void (^done
     waiting[key] = [NSMutableArray arrayWithObject:done];
     void (^finish)(NSData *) = ^(NSData *data) {
         NSImage *image = data.length && data.length <= pictureLimit ? decoded(data, side) : nil;
+        if (image) keepMoving(data, key);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (image) [app.icons setObject:image forKey:key];
             NSArray *blocks = waiting[key];
@@ -120,12 +142,14 @@ void loadPicture(NSDictionary *source, CGFloat side, void (^done)(NSImage *)) {
     }
     if (text) { settle(written(text, side, 0.8)); return; }
     if (source[@"icon"]) { settle(icon(source[@"icon"], 0)); return; }
-    NSString *key = [NSString stringWithFormat:@"picture:%g:%@", side, file ?: url];
+    NSString *key = pictureKey(source, side);
     NSImage *cached = [app.icons objectForKey:key];
     if (cached) { settle(cached); return; }
     if (file) {
         NSNumber *size = [NSFileManager.defaultManager attributesOfItemAtPath:file error:nil][NSFileSize];
-        NSImage *image = size.unsignedIntegerValue <= 4 * pictureLimit ? decoded([NSData dataWithContentsOfFile:file], side) : nil;
+        NSData *data = size.unsignedIntegerValue <= 4 * pictureLimit ? [NSData dataWithContentsOfFile:file] : nil;
+        NSImage *image = data ? decoded(data, side) : nil;
+        if (image) keepMoving(data, key);
         if (image) [app.icons setObject:image forKey:key];
         settle(image);
     } else if ([url hasPrefix:@"data:"] && url.length <= embeddedLimit) {
